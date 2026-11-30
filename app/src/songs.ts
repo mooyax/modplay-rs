@@ -19,6 +19,7 @@ export const BUNDLED: BundledSong[] = [
   { file: "av_momnt.xm", asset: require("../songs/av_momnt.xm"), title: "A moment of love...", artist: "Andreas Viklund", license: "CC BY", url: MA + "34324" },
   { file: "82730-sunshine.it", asset: require("../songs/82730-sunshine.it"), title: "Cloudy sunshine", artist: "Beyond", license: "Public Domain", url: MA + "167848" },
   { file: "christodream.it", asset: require("../songs/christodream.it"), title: "Christofori's Dream", artist: "christofori", license: "Public Domain", url: MA + "37053" },
+  { file: "kj_jose_-_a_new_frontend.s3m", asset: require("../songs/kj_jose_-_a_new_frontend.s3m"), title: "A New Frontend", artist: "K. Jose", license: "Public Domain", url: MA + "178540" },
 ];
 
 /** a 4-second song made for the engine's tests: the self-test plays it to its end */
