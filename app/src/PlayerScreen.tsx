@@ -98,8 +98,9 @@ export default function PlayerScreen(p: Props) {
 
   // follow the song while the app is in front
   useEffect(() => {
-    let active = AppState.currentState === "active";
-    const sub = AppState.addEventListener("change", (s) => (active = s === "active"));
+    // (currentState can be "unknown" at first on iOS: only a known background state stops it)
+    let active = AppState.currentState !== "background" && AppState.currentState !== "inactive";
+    const sub = AppState.addEventListener("change", (s) => (active = s !== "background" && s !== "inactive"));
     const timer = setInterval(() => {
       if (!active) return;
       const st = Modplay.status();
