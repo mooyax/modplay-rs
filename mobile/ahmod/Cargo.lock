@@ -12,7 +12,7 @@ dependencies = [
 [[package]]
 name = "featheraudio"
 version = "0.1.0"
-source = "git+https://github.com/mooyax/featheraudio#c1f7752adb2a977c81bdc4d1445c4df626d4e31e"
+source = "git+https://github.com/mooyax/featheraudio#7de78c364b9ef918b24d10ef0a5b1fa8fcdd05b4"
 
 [[package]]
 name = "modplay-rs"
