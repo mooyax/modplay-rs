@@ -1,0 +1,7 @@
+# Used by EAS Build instead of .gitignore (with EAS_NO_VCS=1): the static libraries in
+# modules/modplay must be uploaded.
+/node_modules/
+/android/
+/ios/
+/.expo/
+/core/target/

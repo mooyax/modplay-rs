@@ -1,0 +1,143 @@
+// The modplay player (MOD / IT / S3M / XM) for the modplay app. One song at a time; it keeps
+// playing in the background (iOS: needs UIBackgroundModes "audio" in app.json), with the
+// song on the lock screen / in the notification.
+//
+//   import * as Modplay from "modplay";
+//   Modplay.init();
+//   const info = Modplay.load(uri, { loop: false });
+//   Modplay.setNowPlaying({ title: info.title, artist: "song.xm" });
+//   Modplay.play();
+//   Modplay.addListener("onEnd", () => playNext());
+import { requireNativeModule } from "expo-modules-core";
+
+type Subscription = { remove(): void };
+
+const N = requireNativeModule("Modplay");
+
+export type SongInfo = {
+  title: string;
+  /** "MOD", "XM (Rust engine)", "IT", "S3M" ... */
+  format: string;
+  /** "CIA" / "VBL" for MODs, else the format */
+  timing: string;
+  channels: number;
+  /** the pattern at each song position (-1: skip / end marker) */
+  orders: number[];
+  /** sample (MOD, S3M) or instrument (XM, IT) names: often the song's message */
+  samples: string[];
+  /** the format has a volume column worth showing (see rows) */
+  volumeColumn: boolean;
+  /** played by the bit-exact ProTracker engine */
+  protracker: boolean;
+  fileSize: number;
+  rate: number;
+};
+
+export type Status = {
+  playing: boolean;
+  order: number;
+  pattern: number;
+  row: number;
+  /** rows in the current pattern */
+  rows: number;
+  speed: number;
+  bpm: number;
+  /** seconds into the song */
+  seconds: number;
+  /** the song ended (only with loop off) */
+  ended: boolean;
+};
+
+export type LoadOptions = {
+  /** loop the song (default) or stop at its end ("onEnd" then fires) */
+  loop?: boolean;
+  /** stereo separation for MODs, 0..100 % (default 20: Amiga channels are hard left/right) */
+  stereoSeparation?: number;
+};
+
+export type RemoteCommand = "play" | "pause" | "next" | "previous";
+
+/** Sets up the audio output. Safe to call more than once. */
+export function init(): boolean {
+  return N.init();
+}
+/** Stops the output and frees the song. */
+export function shutdown(): void {
+  N.shutdown();
+}
+export function sampleRate(): number {
+  return N.sampleRate();
+}
+
+/**
+ * Loads a song (file URI or path) in place of the current one. It starts from the beginning,
+ * and is heard if playing (see play / pause). Throws if the file cannot be read or played.
+ */
+export function load(uri: string, options: LoadOptions = {}): SongInfo {
+  return JSON.parse(N.load(uri, options.loop ?? true, options.stereoSeparation ?? 20));
+}
+export function unload(): void {
+  N.unload();
+}
+
+/** Starts (or resumes) the output: the song is heard, also in the background. */
+export function play(): void {
+  N.play();
+}
+/** Fades out and stops the output (the song stays where it is). */
+export function pause(): void {
+  N.pause();
+}
+export function isPaused(): boolean {
+  return N.isPaused();
+}
+export function setLoop(on: boolean): void {
+  N.setLoop(on);
+}
+/** Jumps to a song position (index into SongInfo.orders). */
+export function playFrom(order: number): void {
+  N.playFrom(order);
+}
+
+export function status(): Status | null {
+  const s = N.status();
+  return s ? JSON.parse(s) : null;
+}
+
+/**
+ * Pattern rows for display: `count` rows from `first` (rows outside the pattern are left
+ * out), each one 8-character text per channel, like "C-3 01 A0F" ("." for empty fields).
+ * `volume`: show the volume column instead of the effect (when SongInfo.volumeColumn).
+ */
+export function rows(pattern: number, first: number, count: number, volume = false): string[][] {
+  const s = N.rows(pattern, first, count, volume);
+  return s ? JSON.parse(s) : [];
+}
+
+/** VU meter levels 0..1, one per channel. */
+export function vu(): number[] {
+  return N.vu();
+}
+export function setMuted(channel: number, muted: boolean): void {
+  N.setMuted(channel, muted);
+}
+export function isMuted(channel: number): boolean {
+  return N.isMuted(channel);
+}
+
+/** What the lock screen / notification shows. */
+export function setNowPlaying(info: { title: string; artist?: string }): void {
+  N.setNowPlaying({ title: info.title, artist: info.artist ?? "" });
+}
+
+/**
+ * "onEnd": the song ended (loop off).
+ * "onRemote": a lock screen / notification / headset command, or the system paused or
+ * resumed playback (a call, headphones unplugged). "play" and "pause" are already done;
+ * "next" and "previous" are up to the app.
+ */
+export function addListener(event: "onEnd", listener: () => void): Subscription;
+export function addListener(event: "onRemote", listener: (e: { command: RemoteCommand }) => void): Subscription;
+export function addListener(event: string, listener: (e: any) => void): Subscription {
+  return N.addListener(event, listener);
+}

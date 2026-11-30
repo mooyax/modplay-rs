@@ -1,0 +1,22 @@
+[package]
+name = "modplay-core"
+version = "0.1.0"
+edition = "2021"
+license = "BSD-3-Clause"
+description = "C API of the modplay player (MOD / IT / S3M / XM) for the modplay mobile app"
+
+[lib]
+name = "modplay_core"
+# staticlib for the app (build-native.sh builds it with cargo rustc --crate-type staticlib);
+# rlib for the tests
+crate-type = ["rlib"]
+
+[dependencies]
+modplay-rs = { path = "../..", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

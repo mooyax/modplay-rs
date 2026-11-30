@@ -1,0 +1,134 @@
+# Builds the modplay app (app/) for Android and iOS, runs it on an emulator / simulator, and
+# checks its self-test line in the log. Also runs the player C API's tests (app/core). The
+# Android APK is kept as an artifact: it installs on a real phone as it is.
+name: App
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "src/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/app.yml"
+  workflow_dispatch:
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/core
+      - run: cargo test --manifest-path app/core/Cargo.toml
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/core
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Static libraries
+        run: MP_TARGETS=android app/build-native.sh
+      - name: Test app
+        working-directory: app
+        run: |
+          npm install --no-audit --no-fund
+          npx tsc --noEmit -p .
+          npx expo prebuild -p android --no-install
+      - name: Release APK
+        working-directory: app/android
+        run: ./gradlew assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modplay-android
+          path: app/android/app/build/outputs/apk/release/*.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          script: |
+            adb install -r app/android/app/build/outputs/apk/release/app-release.apk
+            adb logcat -c
+            adb shell am start -n com.mooyax.modplay/.MainActivity
+            sleep 25
+            adb logcat -d > logcat.txt; grep -E "MODPLAY|modplay|AndroidRuntime|FATAL" logcat.txt | head -60
+            grep -q "MODPLAY_SELFTEST PASS" logcat.txt
+
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/core
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          xcodebuild -version
+      - name: Static libraries
+        run: MP_TARGETS=ios app/build-native.sh
+      - name: Test app
+        working-directory: app
+        run: |
+          npm install --no-audit --no-fund
+          npx expo prebuild -p ios
+      - name: Build for the simulator
+        working-directory: app/ios
+        run: |
+          ws=$(ls -d *.xcworkspace | head -1); scheme=${ws%.xcworkspace}
+          set +e
+          xcodebuild -workspace "$ws" -scheme "$scheme" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO build > xcodebuild.log 2>&1
+          r=$?
+          grep -nE "error|Error|failed|FAILED" xcodebuild.log | grep -v "^.*note:" | head -80
+          tail -25 xcodebuild.log
+          exit $r
+      - name: Run on a simulator
+        working-directory: app/ios
+        run: |
+          dev=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if 'iPhone' in x['name']))")
+          xcrun simctl boot "$dev"
+          xcrun simctl bootstatus "$dev" -b
+          app=$(ls -d build/Build/Products/Release-iphonesimulator/*.app | head -1)
+          xcrun simctl install "$dev" "$app"
+          sleep 5
+          xcrun simctl spawn "$dev" log stream --style compact --predicate 'process == "modplay"' > sim.log 2>&1 &
+          sleep 3
+          for i in 1 2 3; do xcrun simctl launch "$dev" com.mooyax.modplay && break; sleep 10; done
+          for i in $(seq 1 30); do grep -q "MODPLAY_SELFTEST" sim.log && break; sleep 2; done
+          grep -E "MODPLAY_SELFTEST" sim.log || grep -iE "exception|crash|fault" sim.log | head -40 || true
+          grep -q "MODPLAY_SELFTEST PASS" sim.log

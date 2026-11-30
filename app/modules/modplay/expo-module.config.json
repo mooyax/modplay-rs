@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["ModplayModule"],
+    "podspecPath": "Modplay.podspec"
+  },
+  "android": {
+    "modules": ["expo.modules.modplay.ModplayModule"]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "modplay",
+    "slug": "modplay",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#101418",
+    "ios": {
+      "bundleIdentifier": "com.mooyax.modplay",
+      "infoPlist": {
+        "UIBackgroundModes": ["audio"],
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.mooyax.modplay"
+    }
+  }
+}

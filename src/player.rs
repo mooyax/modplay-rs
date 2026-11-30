@@ -79,6 +79,15 @@ pub trait Player: Send {
     fn set_muted(&mut self, ch: usize, muted: bool);
     fn is_muted(&self, ch: usize) -> bool;
 
+    /// Stop at the end of the song instead of looping (see [`Player::ended`]). Backends that
+    /// cannot tell where a song ends keep looping.
+    fn set_stop_at_end(&mut self, _on: bool) {}
+    /// With [`Player::set_stop_at_end`]: the song came back to a row it already played (or
+    /// stopped), and no longer advances; the notes still sounding go on.
+    fn ended(&self) -> bool {
+        false
+    }
+
     fn num_rows(&self, pattern: i32) -> i32;
     /// Pattern played at song position `order`, or None for skip / end markers
     fn order_pattern(&self, order: i32) -> Option<i32>;
@@ -115,13 +124,15 @@ const HEX: &[u8; 16] = b"0123456789ABCDEF";
 pub struct Pt2Player {
     pub engine: Engine,
     file_size: usize,
+    /// 16-bit scratch for render_f32 (kept, so the audio thread does not allocate)
+    buf: Vec<i16>,
 }
 
 impl Pt2Player {
     pub fn load(data: &[u8], output_rate: u32, stereo_separation: u8) -> Result<Self, String> {
         let song = Module::load(data, DEFAULT_MAX_SAMPLE_LENGTH).map_err(|e| e.to_string())?;
         let cfg = EngineConfig { output_rate, stereo_separation, ..EngineConfig::default() };
-        Ok(Pt2Player { engine: Engine::new(song, cfg), file_size: data.len() })
+        Ok(Pt2Player { engine: Engine::new(song, cfg), file_size: data.len(), buf: Vec::new() })
     }
 }
 
@@ -196,6 +207,17 @@ impl Player for Pt2Player {
         self.engine.render(out);
     }
 
+    fn render_f32(&mut self, out: &mut [f32]) {
+        if self.buf.len() < out.len() {
+            self.buf.resize(out.len(), 0);
+        }
+        let tmp = &mut self.buf[..out.len()];
+        self.engine.render(tmp);
+        for (o, &s) in out.iter_mut().zip(tmp.iter()) {
+            *o = s as f32 / 32768.0;
+        }
+    }
+
     fn status(&self) -> Status {
         let e = &self.engine;
         Status {
@@ -211,14 +233,18 @@ impl Player for Pt2Player {
     }
 
     fn play_from(&mut self, order: i32) {
-        let e = &mut self.engine;
-        e.rep.play_mode = crate::replayer::PlayMode::Normal;
-        let pos = order.clamp(0, e.song.song_length as i32 - 1) as i16;
-        e.mod_play(-1, pos, 0);
+        self.engine.play_from(order.clamp(0, i16::MAX as i32) as i16);
     }
 
     fn stop(&mut self) {
         self.engine.mod_stop();
+    }
+
+    fn set_stop_at_end(&mut self, on: bool) {
+        self.engine.set_stop_at_end(on);
+    }
+    fn ended(&self) -> bool {
+        self.engine.ended
     }
 
     fn set_muted(&mut self, ch: usize, muted: bool) {
@@ -421,6 +447,12 @@ impl Player for ItEnginePlayer {
     fn stop(&mut self) {
         self.p.playing = false;
     }
+    fn set_stop_at_end(&mut self, on: bool) {
+        self.p.set_stop_at_end(on);
+    }
+    fn ended(&self) -> bool {
+        self.p.ended
+    }
     fn set_muted(&mut self, ch: usize, muted: bool) {
         if ch < self.p.muted.len() {
             self.p.muted[ch] = muted;
@@ -602,6 +634,12 @@ impl Player for XmEnginePlayer {
     }
     fn stop(&mut self) {
         self.p.playing = false;
+    }
+    fn set_stop_at_end(&mut self, on: bool) {
+        self.p.set_stop_at_end(on);
+    }
+    fn ended(&self) -> bool {
+        self.p.ended
     }
     fn set_muted(&mut self, ch: usize, muted: bool) {
         if ch < self.p.muted.len() {

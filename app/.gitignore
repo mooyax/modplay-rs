@@ -1,0 +1,9 @@
+/node_modules/
+/android/
+/ios/
+/.expo/
+/package-lock.json
+# built by build-native.sh
+/modules/modplay/ios/ModplayCore.xcframework/
+/modules/modplay/android/libs/
+/core/target/
