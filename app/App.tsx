@@ -12,7 +12,7 @@ import * as Modplay from "./modules/modplay/src";
 import { resolveLang, translator } from "./src/i18n";
 import { THEMES } from "./src/theme";
 import { Ctx } from "./src/ui";
-import { bundledSongs, importedSongs, importFiles, loadSettings, removeImported, saveSettings, type Settings, type Song } from "./src/store";
+import { bundledSongs, testSong, importedSongs, importFiles, loadSettings, removeImported, saveSettings, type Settings, type Song } from "./src/store";
 import LibraryScreen from "./src/LibraryScreen";
 import PlayerScreen from "./src/PlayerScreen";
 import SettingsScreen from "./src/SettingsScreen";
@@ -25,7 +25,7 @@ function log(s: string) {
   else console.log(s);
 }
 
-async function selfTest(songs: Song[]): Promise<string | null> {
+async function selfTest(songs: Song[], end: Song): Promise<string | null> {
   for (const s of songs) {
     const info = Modplay.load(s.uri, { loop: true });
     if (!(info.channels > 0 && info.orders.length > 0 && Array.isArray(info.usedChannels))) return `${s.file}: bad info ${JSON.stringify(info)}`;
@@ -39,7 +39,6 @@ async function selfTest(songs: Song[]): Promise<string | null> {
   // a song with loop off ends, and "onEnd" fires
   let ended = false;
   const sub = Modplay.addListener("onEnd", () => (ended = true));
-  const end = songs.find((s) => s.file === "test-end.mod") ?? songs[0];
   Modplay.load(end.uri, { loop: false });
   for (let i = 0; i < 120 && !ended; i++) await sleep(250);
   sub.remove();
@@ -127,7 +126,7 @@ export default function App() {
         Modplay.init();
         const b = await bundledSongs();
         if (!alive) return;
-        const why = await selfTest(b);
+        const why = await selfTest(b, await testSong());
         log(why ? `MODPLAY_SELFTEST FAIL ${why}` : `MODPLAY_SELFTEST PASS rate=${Modplay.sampleRate()} songs=${b.length}`);
         if (why) setError(`self-test: ${why}`);
         if (alive) {

@@ -4,7 +4,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { Asset } from "expo-asset";
 import type { LangSetting } from "./i18n";
 import type { ThemeName } from "./theme";
-import { BUNDLED, type BundledSong } from "./songs";
+import { BUNDLED, TEST_SONG, type BundledSong } from "./songs";
 
 export type View = "detail" | "notes" | "overview";
 
@@ -70,6 +70,13 @@ export async function bundledSongs(): Promise<Song[]> {
       return { id: `b:${b.file}`, file: b.file, uri: a.localUri ?? a.uri, bundled: true, credit: b };
     }),
   );
+}
+
+/** the short test song (not in the list) for the self-test */
+export async function testSong(): Promise<Song> {
+  const a = Asset.fromModule(TEST_SONG.asset);
+  await a.downloadAsync();
+  return { id: "t:test", file: TEST_SONG.file, uri: a.localUri ?? a.uri, bundled: true };
 }
 
 export function importedSongs(): Song[] {
