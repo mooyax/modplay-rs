@@ -2,9 +2,10 @@
 // engines. Screens: the song list, the playback screen, the settings. Playback goes on in
 // the background, with the song on the lock screen / in the notification.
 //
-// On start it checks the player by itself (every included song loads, a song plays and its
-// position moves, a song with loop off ends) and prints one line "MODPLAY_SELFTEST PASS ..."
-// or "... FAIL ..." to the log (the CI looks for it).
+// CI builds (EXPO_PUBLIC_MODPLAY_SELFTEST=1 at build time) check the player on start (every
+// included song loads, a song plays and its position moves, a song with loop off ends) and
+// print one line "MODPLAY_SELFTEST PASS ..." or "... FAIL ..." to the log. Other builds
+// don't: the test plays sound.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, PermissionsAndroid, Platform, StatusBar, Text, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
@@ -16,6 +17,8 @@ import { bundledSongs, testSong, importedSongs, importFiles, loadSettings, remov
 import LibraryScreen from "./src/LibraryScreen";
 import PlayerScreen from "./src/PlayerScreen";
 import SettingsScreen from "./src/SettingsScreen";
+
+const SELFTEST = process.env.EXPO_PUBLIC_MODPLAY_SELFTEST === "1";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -65,6 +68,8 @@ export default function App() {
   const [paused, setPaused] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  // while the self-test runs, its songs' ends are not the app's
+  const testing = useRef(false);
 
   // the latest values for the event handlers
   const ref = useRef({ songs, current, settings });
@@ -126,9 +131,13 @@ export default function App() {
         Modplay.init();
         const b = await bundledSongs();
         if (!alive) return;
-        const why = await selfTest(b, await testSong());
-        log(why ? `MODPLAY_SELFTEST FAIL ${why}` : `MODPLAY_SELFTEST PASS rate=${Modplay.sampleRate()} songs=${b.length}`);
-        if (why) setError(`self-test: ${why}`);
+        if (SELFTEST) {
+          testing.current = true;
+          const why = await selfTest(b, await testSong());
+          testing.current = false;
+          log(why ? `MODPLAY_SELFTEST FAIL ${why}` : `MODPLAY_SELFTEST PASS rate=${Modplay.sampleRate()} songs=${b.length}`);
+          if (why) setError(`self-test: ${why}`);
+        }
         if (alive) {
           setBundled(b);
           setReady(true);
@@ -139,7 +148,9 @@ export default function App() {
       }
     })();
     const subs = [
-      Modplay.addListener("onEnd", () => step(1, true)),
+      Modplay.addListener("onEnd", () => {
+        if (!testing.current) step(1, true);
+      }),
       Modplay.addListener("onRemote", ({ command }) => {
         if (command === "next") step(1, true);
         else if (command === "previous") step(-1, true);
