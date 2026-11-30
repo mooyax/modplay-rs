@@ -60,21 +60,22 @@ class ModplayModule : Module() {
     Function("play") { Engine.play() }
     Function("pause") { Engine.pause() }
     Function("isPaused") { Engine.paused }
-    Function("setLoop") { on: Boolean -> Engine.with { Native.setLoop(it, on) } }
-    Function("playFrom") { order: Int -> Engine.with { Native.playFrom(it, order) } }
-    Function("status") { Engine.with { Native.statusJson(it) } }
+    Function("setLoop") { on: Boolean -> Engine.with<Unit> { Native.setLoop(it, on) }; Unit }
+    Function("playFrom") { order: Int -> Engine.with<Unit> { Native.playFrom(it, order) }; Unit }
+    Function("status") { Engine.with<String?> { Native.statusJson(it) } }
     Function("rows") { pattern: Int, first: Int, count: Int, volume: Boolean ->
-      Engine.with { Native.rowsJson(it, pattern, first, count, volume) }
+      Engine.with<String?> { Native.rowsJson(it, pattern, first, count, volume) }
     }
     Function("vu") {
-      Engine.with {
+      val levels: List<Double> = Engine.with<List<Double>> { p ->
         val v = FloatArray(64)
-        val n = Native.vu(it, v)
+        val n = Native.vu(p, v)
         v.take(n).map { x -> x.toDouble() }
       } ?: emptyList()
+      levels
     }
-    Function("setMuted") { ch: Int, on: Boolean -> Engine.with { Native.setMuted(it, ch, on) } }
-    Function("isMuted") { ch: Int -> Engine.with { Native.isMuted(it, ch) } ?: false }
+    Function("setMuted") { ch: Int, on: Boolean -> Engine.with<Unit> { Native.setMuted(it, ch, on) }; Unit }
+    Function("isMuted") { ch: Int -> Engine.with<Boolean> { Native.isMuted(it, ch) } ?: false }
     Function("setNowPlaying") { n: NowPlaying -> Engine.setNowPlaying(n.title, n.artist) }
   }
 
