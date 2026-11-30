@@ -11,7 +11,8 @@ export type View = "detail" | "notes" | "overview";
 export type Settings = {
   lang: LangSetting;
   theme: ThemeName;
-  firstView: "auto" | View;
+  /** the view each song opens in */
+  firstView: View;
   hideUnused: boolean;
   /** stereo separation for MODs, % */
   stereo: number;
@@ -21,7 +22,7 @@ export type Settings = {
 export const DEFAULT_SETTINGS: Settings = {
   lang: "auto",
   theme: "dark",
-  firstView: "auto",
+  firstView: "detail",
   hideUnused: true,
   stereo: 20,
   endAction: "next",
@@ -32,7 +33,12 @@ const settingsFile = () => new File(Paths.document, "settings.json");
 export function loadSettings(): Settings {
   try {
     const f = settingsFile();
-    if (f.exists) return { ...DEFAULT_SETTINGS, ...JSON.parse(f.textSync()) };
+    if (f.exists) {
+      const s: Settings = { ...DEFAULT_SETTINGS, ...JSON.parse(f.textSync()) };
+      // "auto" (by the song's channel count) is gone: songs open in the view chosen
+      if (!["detail", "notes", "overview"].includes(s.firstView)) s.firstView = "detail";
+      return s;
+    }
   } catch {}
   return DEFAULT_SETTINGS;
 }

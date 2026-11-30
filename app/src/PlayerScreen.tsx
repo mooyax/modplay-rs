@@ -65,9 +65,10 @@ export default function PlayerScreen(p: Props) {
     return p.settings.hideUnused && info.usedChannels.length > 0 ? info.usedChannels : all;
   }, [info, p.settings.hideUnused]);
 
-  const autoView: ViewKind = chans.length <= 5 ? "detail" : chans.length <= 16 ? "notes" : "overview";
-  const [view, setView] = useState<ViewKind>(p.settings.firstView === "auto" ? autoView : p.settings.firstView);
-  useEffect(() => setView(p.settings.firstView === "auto" ? autoView : p.settings.firstView), [info]);
+  // every song opens in the view set in the settings (the overview needs more than 4 channels)
+  const firstView: ViewKind = p.settings.firstView === "overview" && chans.length <= 4 ? "detail" : p.settings.firstView;
+  const [view, setView] = useState<ViewKind>(firstView);
+  useEffect(() => setView(firstView), [info]);
 
   const [status, setStatus] = useState<Modplay.Status | null>(null);
   const [rows, setRows] = useState<{ first: number; cells: string[][] }>({ first: 0, cells: [] });

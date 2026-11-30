@@ -91,7 +91,6 @@ export default function SettingsScreen({ settings, onChange, onBack }: Props) {
         <Row label={t("firstView")}>
           <Segmented
             options={[
-              { v: "auto", label: t("auto") },
               { v: "detail", label: t("detail") },
               { v: "notes", label: t("notes") },
               { v: "overview", label: t("overview") },
