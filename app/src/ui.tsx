@@ -1,0 +1,205 @@
+// Small shared pieces: icons drawn with views (no icon font), buttons, chips.
+import { createContext, useContext, type ReactNode } from "react";
+import { Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import type { Theme } from "./theme";
+import type { T } from "./i18n";
+
+export const Ctx = createContext<{ theme: Theme; t: T }>(null as any);
+export const useApp = () => useContext(Ctx);
+
+type IconName = "play" | "pause" | "prev" | "next" | "plus" | "back" | "sliders" | "info" | "repeat";
+
+export function Icon({ name, size = 20, color }: { name: IconName; size?: number; color: string }) {
+  const s = size;
+  const tri = (dir: "right" | "left", h: number) => (
+    <View
+      style={{
+        width: 0,
+        height: 0,
+        borderTopWidth: h / 2,
+        borderBottomWidth: h / 2,
+        borderTopColor: "transparent",
+        borderBottomColor: "transparent",
+        ...(dir === "right" ? { borderLeftWidth: h * 0.85, borderLeftColor: color } : { borderRightWidth: h * 0.85, borderRightColor: color }),
+      }}
+    />
+  );
+  const bar = (w: number, h: number) => <View style={{ width: w, height: h, backgroundColor: color, borderRadius: 1 }} />;
+  let body: ReactNode = null;
+  switch (name) {
+    case "play":
+      body = <View style={{ marginLeft: s * 0.12 }}>{tri("right", s * 0.8)}</View>;
+      break;
+    case "pause":
+      body = (
+        <View style={{ flexDirection: "row", gap: s * 0.22 }}>
+          {bar(s * 0.2, s * 0.75)}
+          {bar(s * 0.2, s * 0.75)}
+        </View>
+      );
+      break;
+    case "prev":
+      body = (
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          {bar(s * 0.14, s * 0.65)}
+          {tri("left", s * 0.65)}
+        </View>
+      );
+      break;
+    case "next":
+      body = (
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          {tri("right", s * 0.65)}
+          {bar(s * 0.14, s * 0.65)}
+        </View>
+      );
+      break;
+    case "plus":
+      body = (
+        <View style={{ width: s * 0.7, height: s * 0.7, alignItems: "center", justifyContent: "center" }}>
+          <View style={{ position: "absolute" }}>{bar(s * 0.7, s * 0.12)}</View>
+          <View style={{ position: "absolute" }}>{bar(s * 0.12, s * 0.7)}</View>
+        </View>
+      );
+      break;
+    case "back":
+      body = (
+        <View
+          style={{
+            width: s * 0.45,
+            height: s * 0.45,
+            borderLeftWidth: 2.5,
+            borderBottomWidth: 2.5,
+            borderColor: color,
+            transform: [{ rotate: "45deg" }],
+            marginLeft: s * 0.15,
+          }}
+        />
+      );
+      break;
+    case "sliders":
+      body = (
+        <View style={{ gap: s * 0.16 }}>
+          {[0.25, 0.6, 0.4].map((k, i) => (
+            <View key={i} style={{ width: s * 0.75, height: 2, backgroundColor: color }}>
+              <View style={{ position: "absolute", left: s * 0.75 * k - 3, top: -2.5, width: 7, height: 7, borderRadius: 4, backgroundColor: color }} />
+            </View>
+          ))}
+        </View>
+      );
+      break;
+    case "info":
+      body = (
+        <View style={{ width: s * 0.85, height: s * 0.85, borderRadius: s, borderWidth: 2, borderColor: color, alignItems: "center", justifyContent: "center" }}>
+          <Text style={{ color, fontSize: s * 0.5, fontWeight: "700", lineHeight: s * 0.6 }}>i</Text>
+        </View>
+      );
+      break;
+    case "repeat":
+      body = (
+        <View style={{ width: s * 0.8, height: s * 0.55, borderWidth: 2, borderColor: color, borderRadius: s * 0.15, alignItems: "flex-end", justifyContent: "flex-start" }}>
+          <View style={{ marginTop: -s * 0.18, marginRight: -s * 0.05 }}>{tri("right", s * 0.3)}</View>
+        </View>
+      );
+      break;
+  }
+  return <View style={{ width: s, height: s, alignItems: "center", justifyContent: "center" }}>{body}</View>;
+}
+
+export function IconButton({
+  name,
+  label,
+  onPress,
+  size = 44,
+  primary,
+  dim,
+  disabled,
+}: {
+  name: IconName;
+  label: string;
+  onPress?: () => void;
+  size?: number;
+  primary?: boolean;
+  dim?: boolean;
+  disabled?: boolean;
+}) {
+  const { theme } = useApp();
+  const bg = primary ? theme.acc : dim ? "transparent" : theme.panel;
+  const fg = primary ? theme.onAcc : dim ? theme.dim : theme.text;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => ({
+        width: size,
+        height: size,
+        borderRadius: theme.radius ? size / 2 : 0,
+        backgroundColor: bg,
+        borderWidth: dim || primary ? 0 : theme.border,
+        borderColor: theme.borderColor,
+        alignItems: "center",
+        justifyContent: "center",
+        opacity: disabled ? 0.35 : pressed ? 0.7 : 1,
+      })}
+    >
+      <Icon name={name} size={size * 0.45} color={fg} />
+    </Pressable>
+  );
+}
+
+export function Chip({ label, on, onPress, disabled }: { label: string; on: boolean; onPress: () => void; disabled?: boolean }) {
+  const { theme } = useApp();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: on, disabled }}
+      onPress={onPress}
+      disabled={disabled}
+      style={{
+        height: 32,
+        paddingHorizontal: 12,
+        borderRadius: theme.radius ? 16 : 0,
+        borderWidth: 1,
+        borderColor: on ? theme.acc : theme.faint,
+        backgroundColor: on ? theme.chipOn : "transparent",
+        justifyContent: "center",
+        opacity: disabled ? 0.35 : 1,
+      }}
+    >
+      <Text style={{ color: on ? theme.text : theme.dim, fontSize: 13 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function Segmented<V extends string | number>({ options, value, onChange }: { options: { v: V; label: string }[]; value: V; onChange: (v: V) => void }) {
+  const { theme } = useApp();
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", backgroundColor: theme.patBg, borderRadius: theme.radius ? 9 : 0, padding: 2 }}>
+      {options.map((o) => {
+        const on = o.v === value;
+        return (
+          <Pressable
+            key={String(o.v)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            onPress={() => onChange(o.v)}
+            style={{ minHeight: 32, paddingHorizontal: 10, justifyContent: "center", borderRadius: theme.radius ? 7 : 0, backgroundColor: on ? theme.chipOn : "transparent", borderWidth: on && theme.border ? 1 : 0, borderColor: theme.acc }}
+          >
+            <Text style={{ color: on ? theme.text : theme.dim, fontSize: 12 }}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function Panel({ children, style }: { children: ReactNode; style?: ViewStyle }) {
+  const { theme } = useApp();
+  return <View style={[{ backgroundColor: theme.panel, borderRadius: theme.radius + 2, borderWidth: theme.border, borderColor: theme.borderColor }, style]}>{children}</View>;
+}
+
+export const styles = StyleSheet.create({
+  rowCenter: { flexDirection: "row", alignItems: "center" },
+});

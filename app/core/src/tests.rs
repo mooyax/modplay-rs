@@ -45,6 +45,7 @@ fn all_formats_load_play_and_end() {
         let info = take(unsafe { mp_info_json(p) });
         assert!(info.contains(&format!("\"format\":\"{fmt}")), "{name}: {info}");
         assert!(info.contains("\"orders\":["), "{name}: {info}");
+        assert!(info.contains("\"usedChannels\":[0"), "{name}: {info}");
         unsafe { mp_set_loop(p, 0) };
         assert_eq!(unsafe { mp_ended(p) }, 0);
         let secs = play_to_end(p, 120.0);
@@ -112,3 +113,4 @@ fn json_escapes() {
     assert_eq!(js("a\"b\\c\n"), "\"a\\\"b\\\\c\\u000a\"");
     assert_eq!(cell_text(&[b'C', b'-', b'3', b' ', DOT, DOT, 0, b'F']), "C-3 .. F");
 }
+

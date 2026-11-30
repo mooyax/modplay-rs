@@ -1,0 +1,457 @@
+// The playback screen: the song, the channel meters, the pattern being played (three levels
+// of detail) and the transport.
+//
+// Many channels: the strip at the top shows a meter for every channel, with a frame around
+// the channels the pattern view shows (drag it to move); the pattern view shows
+//   detail   note, instrument, effect      4–5 channels on a phone held upright
+//   notes    the note only                 12–14 channels
+//   overview a coloured mark per note (colour = instrument), every channel at once
+// Channels the song never plays are left out (setting). Tapping a channel opens a sheet:
+// mute, solo, show it here.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AppState, Modal, PanResponder, Pressable, ScrollView, Text, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
+import * as Modplay from "../modules/modplay/src";
+import { INSTRUMENT_COLORS, MONO } from "./theme";
+import { Chip, IconButton, Panel, useApp } from "./ui";
+import type { Settings, Song, View as ViewKind } from "./store";
+
+const LINE = 20;
+const DETAIL_W = 82;
+const NOTES_W = 30;
+
+type Props = {
+  song: Song;
+  info: Modplay.SongInfo;
+  paused: boolean;
+  settings: Settings;
+  onPlay: () => void;
+  onPause: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+  onBack: () => void;
+  onToggleRepeat: () => void;
+};
+
+/** "C-301A0F" (8 chars) -> parts */
+function parseCell(c: string) {
+  const note = c.slice(0, 3);
+  const ins = c.slice(3, 5);
+  const fx = c.slice(5, 8);
+  const hasNote = /^[A-G]/.test(note);
+  return { note, ins, fx, hasNote };
+}
+
+function insNumber(ins: string, protracker: boolean): number {
+  if (!/^[0-9A-F]{2}$/.test(ins)) return 0;
+  return protracker ? parseInt(ins, 16) : /^\d\d$/.test(ins) ? parseInt(ins, 10) : parseInt(ins, 16);
+}
+
+export function displayFormat(info: Modplay.SongInfo) {
+  return info.format.replace(/\s*\(.*\)$/, "");
+}
+
+function timeText(s: number) {
+  return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+}
+
+export default function PlayerScreen(p: Props) {
+  const { theme, t } = useApp();
+  const { width, height } = useWindowDimensions();
+  const landscape = width > height;
+  const info = p.info;
+
+  const chans = useMemo(() => {
+    const all = Array.from({ length: info.channels }, (_, i) => i);
+    return p.settings.hideUnused && info.usedChannels.length > 0 ? info.usedChannels : all;
+  }, [info, p.settings.hideUnused]);
+
+  const autoView: ViewKind = chans.length <= 5 ? "detail" : chans.length <= 16 ? "notes" : "overview";
+  const [view, setView] = useState<ViewKind>(p.settings.firstView === "auto" ? autoView : p.settings.firstView);
+  useEffect(() => setView(p.settings.firstView === "auto" ? autoView : p.settings.firstView), [info]);
+
+  const [status, setStatus] = useState<Modplay.Status | null>(null);
+  const [rows, setRows] = useState<{ first: number; cells: string[][] }>({ first: 0, cells: [] });
+  const [vu, setVu] = useState<number[]>([]);
+  const [muted, setMuted] = useState<boolean[]>([]);
+  const [solo, setSolo] = useState<number | null>(null);
+  const [sheet, setSheet] = useState<number | null>(null);
+  const [showInfo, setShowInfo] = useState(false);
+  const [patH, setPatH] = useState(400);
+  const [winStart, setWinStart] = useState(0);
+  // the instrument last heard on each channel (for the overview's colours and the sheet)
+  const lastIns = useRef<number[]>([]);
+
+  useEffect(() => {
+    setMuted(Array.from({ length: info.channels }, () => false));
+    setSolo(null);
+    setWinStart(0);
+    lastIns.current = [];
+  }, [info]);
+
+  // columns that fit
+  const patW = width - (landscape ? 88 + 64 + 10 : 24) - 12 - 26;
+  const colW = view === "detail" ? DETAIL_W : NOTES_W;
+  const cols = view === "overview" ? chans.length : Math.max(1, Math.min(chans.length, Math.floor(patW / colW)));
+  const start = Math.max(0, Math.min(winStart, chans.length - cols));
+  const shown = view === "overview" ? chans : chans.slice(start, start + cols);
+  const nRows = Math.max(5, Math.floor((patH - 28) / (view === "overview" ? 12 : LINE)));
+
+  // follow the song while the app is in front
+  useEffect(() => {
+    let active = AppState.currentState === "active";
+    const sub = AppState.addEventListener("change", (s) => (active = s === "active"));
+    const timer = setInterval(() => {
+      if (!active) return;
+      const st = Modplay.status();
+      if (!st) return;
+      setStatus(st);
+      // the overview shows mostly what was played (it scrolls up)
+      const first = view === "overview" ? st.row - nRows + 6 : st.row - (nRows >> 1);
+      const from = Math.max(0, first);
+      const cells = Modplay.rows(st.pattern, from, nRows - (from - first));
+      // the instruments heard up to the current row
+      const li = lastIns.current;
+      cells.forEach((r, i) => {
+        if (from + i > st.row) return;
+        r.forEach((c, ch) => {
+          const n = insNumber(c.slice(3, 5), info.protracker);
+          if (n > 0) li[ch] = n;
+        });
+      });
+      setRows({ first, cells: Array.from({ length: from - first }, () => [] as string[]).concat(cells) });
+      setVu(Modplay.vu());
+    }, 50);
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [view, nRows, info]);
+
+  const toggleMute = (ch: number) => {
+    const m = muted.slice();
+    m[ch] = !m[ch];
+    Modplay.setMuted(ch, m[ch]);
+    setMuted(m);
+    setSolo(null);
+  };
+  const toggleSolo = (ch: number) => {
+    const on = solo !== ch;
+    const m = Array.from({ length: info.channels }, (_, i) => (on ? i !== ch : false));
+    m.forEach((x, i) => Modplay.setMuted(i, x));
+    setMuted(m);
+    setSolo(on ? ch : null);
+  };
+
+  // the strip: drag to move the frame
+  const stripW = useRef(1);
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => false,
+        onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 6,
+        onPanResponderMove: (e) => {
+          const x = e.nativeEvent.locationX;
+          const c = Math.round((x / stripW.current) * chans.length - cols / 2);
+          setWinStart(Math.max(0, Math.min(chans.length - cols, c)));
+        },
+      }),
+    [chans.length, cols],
+  );
+
+  const insColor = (n: number) => (n > 0 ? INSTRUMENT_COLORS[(n - 1) % INSTRUMENT_COLORS.length] : theme.faint);
+
+  // ---------- pieces ----------
+
+  const header = (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingTop: landscape ? 4 : 10, paddingBottom: 6 }}>
+      <IconButton name="back" label={t("back")} onPress={p.onBack} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={{ color: theme.text, fontSize: 17, fontWeight: "700" }}>
+          {info.title.trim() || p.song.file}
+        </Text>
+        <Text numberOfLines={1} style={{ color: theme.dim, fontSize: 12 }}>
+          {[p.song.credit?.artist ?? p.song.file, displayFormat(info), `${info.channels} ch`].join(" · ")}
+        </Text>
+      </View>
+      <IconButton name="info" label={t("songInfo")} onPress={() => setShowInfo(true)} />
+    </View>
+  );
+
+  const bigMeters = (
+    <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingBottom: 8 }}>
+      {chans.map((ch) => (
+        <Pressable
+          key={ch}
+          accessibilityRole="button"
+          accessibilityLabel={`${t("channel")} ${ch + 1}`}
+          onPress={() => setSheet(ch)}
+          style={{ flex: 1, height: 48, borderRadius: theme.radius ? 10 : 0, backgroundColor: theme.panel, borderWidth: theme.border, borderColor: theme.borderColor, padding: 7, justifyContent: "space-between", opacity: muted[ch] ? 0.4 : 1 }}
+        >
+          <Text style={{ color: theme.dim, fontSize: 10, fontFamily: MONO }}>CH{ch + 1}</Text>
+          <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.faint }}>
+            <View style={{ width: `${Math.round((vu[ch] ?? 0) * 100)}%`, height: 6, borderRadius: 3, backgroundColor: theme.acc }} />
+          </View>
+        </Pressable>
+      ))}
+    </View>
+  );
+
+  const strip = (
+    <View style={{ paddingHorizontal: landscape ? 0 : 16, paddingBottom: 8, gap: 4 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+        <Text style={{ color: theme.dim, fontSize: 11, fontFamily: MONO }}>CH {chans[0] + 1}</Text>
+        <Text style={{ color: theme.dim, fontSize: 11, fontFamily: MONO }}>
+          {view === "overview" ? `${chans.length} / ${info.channels}` : `${t("showing")} ${shown[0] + 1}–${shown[shown.length - 1] + 1} · ${chans.length} / ${info.channels}`}
+        </Text>
+        <Text style={{ color: theme.dim, fontSize: 11, fontFamily: MONO }}>CH {chans[chans.length - 1] + 1}</Text>
+      </View>
+      <View
+        {...pan.panHandlers}
+        onLayout={(e: LayoutChangeEvent) => (stripW.current = e.nativeEvent.layout.width)}
+        style={{ flexDirection: "row", gap: 2, padding: 4, height: 40, borderRadius: theme.radius ? 8 : 0, backgroundColor: theme.panel, borderWidth: theme.border, borderColor: theme.borderColor }}
+      >
+        {chans.map((ch, i) => {
+          const inWin = view === "overview" || (i >= start && i < start + cols);
+          return (
+            <Pressable key={ch} accessibilityLabel={`${t("channel")} ${ch + 1}`} onPress={() => setSheet(ch)} style={{ flex: 1, justifyContent: "flex-end" }}>
+              <View style={{ height: 3 + (vu[ch] ?? 0) * 26, borderRadius: 1, backgroundColor: muted[ch] ? theme.faint : inWin ? theme.acc : theme.dim, opacity: inWin ? 1 : 0.55 }} />
+            </Pressable>
+          );
+        })}
+        {view !== "overview" && (
+          <View
+            pointerEvents="none"
+            style={{ position: "absolute", top: 0, bottom: 0, left: `${(start / chans.length) * 100}%`, width: `${(cols / chans.length) * 100}%`, borderWidth: 2, borderColor: theme.acc, borderRadius: theme.radius ? 8 : 0 }}
+          />
+        )}
+      </View>
+    </View>
+  );
+
+  const chips = (
+    <View style={{ flexDirection: "row", gap: 6, paddingHorizontal: landscape ? 0 : 16, paddingBottom: 8 }}>
+      <Chip label={t("detail")} on={view === "detail"} onPress={() => setView("detail")} />
+      <Chip label={t("notes")} on={view === "notes"} onPress={() => setView("notes")} />
+      {chans.length > 4 && <Chip label={t("overview")} on={view === "overview"} onPress={() => setView("overview")} />}
+    </View>
+  );
+
+  const rowNum = (r: number) => (
+    <Text style={{ width: 26, color: r % 16 === 0 ? theme.note : theme.faint, fontFamily: MONO, fontSize: 11 }}>{String(r).padStart(2, "0")}</Text>
+  );
+
+  const textView = (
+    <View>
+      <View style={{ flexDirection: "row", paddingHorizontal: 6, paddingBottom: 4 }}>
+        <Text style={{ width: 26 }} />
+        {shown.map((ch) => (
+          <Pressable key={ch} onPress={() => setSheet(ch)} style={{ width: colW }}>
+            <Text style={{ color: muted[ch] ? theme.faint : theme.dim, fontSize: 10, fontFamily: MONO, textAlign: view === "detail" ? "left" : "center" }}>
+              {view === "detail" ? `CH${ch + 1}` : ch + 1}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {rows.cells.map((cells, i) => {
+        const r = rows.first + i;
+        const now = status && r === status.row;
+        const bg = now ? theme.rowNow : r >= 0 && r % 4 === 0 ? theme.rowBeat : "transparent";
+        return (
+          <View key={r} style={{ flexDirection: "row", height: LINE, alignItems: "center", paddingHorizontal: 6, backgroundColor: bg }}>
+            {cells.length > 0 ? rowNum(r) : <Text style={{ width: 26 }} />}
+            {cells.length > 0 &&
+              shown.map((ch) => {
+                const c = parseCell(cells[ch] ?? "        ");
+                const dim = muted[ch] ? 0.35 : 1;
+                if (view === "notes")
+                  return (
+                    <Text key={ch} style={{ width: colW, textAlign: "center", fontFamily: MONO, fontSize: 11, opacity: dim, color: c.hasNote ? (now ? theme.text : theme.note) : theme.faint }}>
+                      {c.hasNote || /[=^~]/.test(c.note[0]) ? c.note : "·"}
+                    </Text>
+                  );
+                return (
+                  <Text key={ch} style={{ width: colW, fontFamily: MONO, fontSize: 12, opacity: dim }}>
+                    <Text style={{ color: c.hasNote ? (now ? theme.text : theme.note) : theme.faint }}>{c.note}</Text>
+                    <Text style={{ color: /[0-9A-F]/.test(c.ins) && c.ins !== "00" ? theme.acc : theme.faint }}>{" " + c.ins}</Text>
+                    <Text style={{ color: /^[.0]+$/.test(c.fx) ? theme.faint : theme.dim }}>{" " + c.fx}</Text>
+                  </Text>
+                );
+              })}
+          </View>
+        );
+      })}
+    </View>
+  );
+
+  const overview = (
+    <View style={{ paddingHorizontal: 4 }}>
+      {rows.cells.map((cells, i) => {
+        const r = rows.first + i;
+        const now = status && r === status.row;
+        const future = status ? r > status.row : false;
+        return (
+          <View key={r} style={{ flexDirection: "row", gap: 2, height: 12, alignItems: "center", backgroundColor: now ? theme.rowNow : "transparent" }}>
+            {chans.map((ch) => {
+              const c = cells.length ? parseCell(cells[ch] ?? "") : null;
+              const n = c ? insNumber(c.ins, info.protracker) || lastIns.current[ch] || 0 : 0;
+              const on = !!c?.hasNote;
+              return (
+                <View
+                  key={ch}
+                  style={{ flex: 1, height: on ? 9 : 2, borderRadius: 2, backgroundColor: on ? insColor(n) : "transparent", opacity: (muted[ch] ? 0.25 : 1) * (future ? 0.3 : 1) }}
+                />
+              );
+            })}
+          </View>
+        );
+      })}
+    </View>
+  );
+
+  const patternBox = (
+    <View
+      onLayout={(e) => setPatH(e.nativeEvent.layout.height)}
+      style={{ flex: 1, minHeight: 0, marginHorizontal: landscape ? 0 : 12, borderRadius: theme.radius, backgroundColor: theme.patBg, borderWidth: theme.border, borderColor: theme.borderColor, paddingVertical: 6, overflow: "hidden" }}
+    >
+      {view === "overview" ? overview : textView}
+    </View>
+  );
+
+  const repeatOn = p.settings.endAction === "repeat";
+  const transport = (
+    <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: landscape ? 8 : 26, gap: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <Text style={{ color: theme.dim, fontSize: 11, fontFamily: MONO }}>
+          ORDER {String(status?.order ?? 0).padStart(2, "0")}/{String(info.orders.length).padStart(2, "0")} · ROW {String(status?.row ?? 0).padStart(2, "0")}
+        </Text>
+        <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: theme.faint }}>
+          <View style={{ width: `${(((status?.order ?? 0) + (status ? status.row / Math.max(1, status.rows) : 0)) / Math.max(1, info.orders.length)) * 100}%`, height: 4, borderRadius: 2, backgroundColor: theme.acc }} />
+        </View>
+        <Text style={{ color: theme.dim, fontSize: 11, fontFamily: MONO }}>{timeText(status?.seconds ?? 0)}</Text>
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 22 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("repeat")} accessibilityState={{ selected: repeatOn }} onPress={p.onToggleRepeat} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+          <Text style={{ color: repeatOn ? theme.acc : theme.dim, fontSize: 12, fontWeight: "700", fontFamily: MONO }}>{repeatOn ? "1×∞" : "1×"}</Text>
+        </Pressable>
+        <IconButton name="prev" label={t("previous")} onPress={p.onPrev} size={52} />
+        {p.paused ? <IconButton name="play" label={t("play")} onPress={p.onPlay} size={68} primary /> : <IconButton name="pause" label={t("pause")} onPress={p.onPause} size={68} primary />}
+        <IconButton name="next" label={t("next")} onPress={p.onNext} size={52} />
+        <View style={{ width: 44 }} />
+      </View>
+    </View>
+  );
+
+  const sideTransport = (
+    <View style={{ width: 64, alignItems: "center", justifyContent: "center", gap: 12 }}>
+      <IconButton name="prev" label={t("previous")} onPress={p.onPrev} />
+      {p.paused ? <IconButton name="play" label={t("play")} onPress={p.onPlay} size={52} primary /> : <IconButton name="pause" label={t("pause")} onPress={p.onPause} size={52} primary />}
+      <IconButton name="next" label={t("next")} onPress={p.onNext} />
+    </View>
+  );
+
+  const sheetView = sheet !== null && (
+    <Modal transparent animationType="slide" visible onRequestClose={() => setSheet(null)}>
+      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.45)" }} onPress={() => setSheet(null)} accessibilityLabel={t("close")} />
+      <View style={{ backgroundColor: theme.panel, borderTopLeftRadius: theme.radius * 1.6, borderTopRightRadius: theme.radius * 1.6, borderWidth: theme.border, borderColor: theme.borderColor, padding: 20, paddingBottom: 36, gap: 14 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}>
+          <Text style={{ color: theme.text, fontSize: 20, fontWeight: "700" }}>
+            {t("channel")} {sheet + 1}
+          </Text>
+          <Text numberOfLines={1} style={{ color: theme.dim, fontSize: 12, fontFamily: MONO, flexShrink: 1, marginLeft: 12 }}>
+            {lastIns.current[sheet] ? `${t("nowPlaying")}: ${info.samples[lastIns.current[sheet] - 1] ?? ""}` : ""}
+          </Text>
+        </View>
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          {[
+            { label: t("mute"), on: !!muted[sheet] && solo === null, act: () => toggleMute(sheet) },
+            { label: t("solo"), on: solo === sheet, act: () => toggleSolo(sheet) },
+            {
+              label: t("showHere"),
+              on: false,
+              act: () => {
+                const i = chans.indexOf(sheet);
+                if (view === "overview") setView("notes");
+                setWinStart(Math.max(0, i - 1));
+                setSheet(null);
+              },
+            },
+          ].map((b) => (
+            <Pressable
+              key={b.label}
+              accessibilityRole="button"
+              accessibilityState={{ selected: b.on }}
+              onPress={b.act}
+              style={{ flex: 1, height: 48, borderRadius: theme.radius, borderWidth: 1, borderColor: b.on ? theme.acc : theme.faint, backgroundColor: b.on ? theme.chipOn : "transparent", alignItems: "center", justifyContent: "center" }}
+            >
+              <Text style={{ color: theme.text, fontSize: 14 }}>{b.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+    </Modal>
+  );
+
+  const infoView = showInfo && (
+    <Modal transparent animationType="slide" visible onRequestClose={() => setShowInfo(false)}>
+      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.45)" }} onPress={() => setShowInfo(false)} accessibilityLabel={t("close")} />
+      <View style={{ maxHeight: height * 0.7, backgroundColor: theme.panel, borderTopLeftRadius: theme.radius * 1.6, borderTopRightRadius: theme.radius * 1.6, borderWidth: theme.border, borderColor: theme.borderColor, padding: 20, paddingBottom: 36, gap: 10 }}>
+        <Text style={{ color: theme.text, fontSize: 18, fontWeight: "700" }}>{info.title.trim() || p.song.file}</Text>
+        <Text style={{ color: theme.dim, fontSize: 12 }}>
+          {[p.song.file, displayFormat(info), info.timing, `${info.channels} ch`, `${Math.round(info.fileSize / 1024)} KB`].join(" · ")}
+        </Text>
+        {p.song.credit && (
+          <Text style={{ color: theme.dim, fontSize: 12 }}>
+            {p.song.credit.artist} · {p.song.credit.license}
+          </Text>
+        )}
+        <Text style={{ color: theme.dim, fontSize: 12, marginTop: 6 }}>{t("instruments")}</Text>
+        <ScrollView>
+          {info.samples.map((s, i) =>
+            s.trim() ? (
+              <Text key={i} style={{ color: theme.text, fontFamily: MONO, fontSize: 12, lineHeight: 18 }}>
+                {String(i + 1).padStart(2, "0")} {s}
+              </Text>
+            ) : null,
+          )}
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+
+  if (landscape) {
+    return (
+      <View style={{ flex: 1, backgroundColor: theme.bg, paddingHorizontal: 44, paddingVertical: 8, gap: 4 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <IconButton name="back" label={t("back")} onPress={p.onBack} size={36} />
+          <Text numberOfLines={1} style={{ color: theme.text, fontSize: 15, fontWeight: "700", flexShrink: 1 }}>
+            {info.title.trim() || p.song.file}
+          </Text>
+          <Text style={{ color: theme.dim, fontSize: 12, fontFamily: MONO }}>
+            {displayFormat(info)} · {info.channels} ch · ORDER {status?.order ?? 0}/{info.orders.length} · {timeText(status?.seconds ?? 0)}
+          </Text>
+          <View style={{ flex: 1 }} />
+          {chips}
+        </View>
+        {chans.length > 4 && strip}
+        <View style={{ flex: 1, flexDirection: "row", gap: 10 }}>
+          {patternBox}
+          {sideTransport}
+        </View>
+        {sheetView}
+        {infoView}
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: 44 }}>
+      {header}
+      {chans.length > 4 ? strip : bigMeters}
+      {chips}
+      {patternBox}
+      {transport}
+      {sheetView}
+      {infoView}
+    </View>
+  );
+}

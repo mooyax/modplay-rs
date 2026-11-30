@@ -25,6 +25,8 @@ export type SongInfo = {
   orders: number[];
   /** sample (MOD, S3M) or instrument (XM, IT) names: often the song's message */
   samples: string[];
+  /** the channels that get a note somewhere in the song (the others never sound) */
+  usedChannels: number[];
   /** the format has a volume column worth showing (see rows) */
   volumeColumn: boolean;
   /** played by the bit-exact ProTracker engine */

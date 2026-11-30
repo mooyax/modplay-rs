@@ -3,7 +3,7 @@
     "name": "modplay",
     "slug": "modplay",
     "version": "0.1.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#101418",
     "ios": {

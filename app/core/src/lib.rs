@@ -170,22 +170,49 @@ pub unsafe extern "C" fn mp_play_from(p: *const MpPlayer, order: i32) {
     }
 }
 
+/// The channels that get a note somewhere in the song (in the patterns the order list
+/// plays), in order: the others never sound and can be left out of a display.
+fn used_channels(pl: &dyn Player) -> Vec<usize> {
+    let nch = pl.num_channels();
+    let mut used = vec![false; nch];
+    let mut seen = std::collections::HashSet::new();
+    for o in 0..pl.num_orders() {
+        let Some(pat) = pl.order_pattern(o) else { continue };
+        if !seen.insert(pat) {
+            continue;
+        }
+        for r in 0..pl.num_rows(pat) {
+            for (ch, u) in used.iter_mut().enumerate() {
+                if !*u {
+                    // a note: "C-3", "C#4" ... (not "---", "===", "^^^", dots)
+                    let c = pl.cell(pat, r, ch, CellView::Effect);
+                    *u = (b'A'..=b'G').contains(&c[0]);
+                }
+            }
+        }
+    }
+    (0..nch).filter(|&c| used[c]).collect()
+}
+
 /// Song info as JSON: {"title", "format", "timing", "channels", "orders": [pattern or -1],
-/// "samples": [name], "volumeColumn", "protracker", "fileSize", "rate"}.
+/// "samples": [name], "usedChannels": [channel], "volumeColumn", "protracker", "fileSize",
+/// "rate"}.
 #[no_mangle]
 pub unsafe extern "C" fn mp_info_json(p: *const MpPlayer) -> *mut c_char {
     let Some(s) = state(p) else { return std::ptr::null_mut() };
     let pl = &s.p;
     let orders: Vec<String> = (0..pl.num_orders()).map(|o| pl.order_pattern(o).unwrap_or(-1).to_string()).collect();
     let samples: Vec<String> = (0..pl.num_samples()).map(|i| js(&text(&pl.sample_info(i).name))).collect();
+    let used: Vec<String> = used_channels(pl.as_ref()).iter().map(|c| c.to_string()).collect();
     to_c(format!(
-        "{{\"title\":{},\"format\":{},\"timing\":{},\"channels\":{},\"orders\":[{}],\"samples\":[{}],\"volumeColumn\":{},\"protracker\":{},\"fileSize\":{},\"rate\":{}}}",
+        "{{\"title\":{},\"format\":{},\"timing\":{},\"channels\":{},\"orders\":[{}],\"samples\":[{}],\"usedChannels\":[{}],\"volumeColumn\":{},\"protracker\":{},\"fileSize\":{},\"rate\":{}}}",
         js(&text(&pl.title())),
         js(pl.format_name()),
         js(&pl.timing_text()),
         pl.num_channels(),
         orders.join(","),
         samples.join(","),
+        used.join(","),
         pl.has_volume_column(),
         pl.is_protracker(),
         pl.file_size(),
