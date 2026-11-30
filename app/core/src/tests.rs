@@ -114,3 +114,20 @@ fn json_escapes() {
     assert_eq!(cell_text(&[b'C', b'-', b'3', b' ', DOT, DOT, 0, b'F']), "C-3 .. F");
 }
 
+
+#[test]
+fn the_position_moves_with_loop_off() {
+    // (the MOD engine's end detection once froze the position and the meters)
+    for d in [&include_bytes!("../testdata/loop-end.mod")[..], &include_bytes!("../testdata/loop-end.xm")[..], &include_bytes!("../testdata/loop-end.it")[..]] {
+        let p = load(d);
+        unsafe { mp_set_loop(p, 0) };
+        let mut buf = vec![0f32; 24000 * 2];
+        unsafe { mp_render(p, buf.as_mut_ptr(), 24000) };
+        let st = take(unsafe { mp_status_json(p) });
+        assert!(!st.contains("\"row\":0,"), "{st}");
+        let mut vu = [0f32; 8];
+        let n = unsafe { mp_vu(p, vu.as_mut_ptr(), 8) } as usize;
+        assert!(vu[..n].iter().any(|&v| v > 0.0), "{vu:?}");
+        unsafe { mp_free(p) };
+    }
+}
