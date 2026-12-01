@@ -120,6 +120,14 @@ export function rows(pattern: number, first: number, count: number, volume = fal
 export function vu(): number[] {
   return N.vu();
 }
+/**
+ * Waveforms for display ("scopes"): 40 points (-1..1, scaled by the volume) of the sample
+ * each channel is playing, one array per channel asked for.
+ */
+export function scopes(channels: number[]): number[][] {
+  const flat: number[] = N.scopes(channels);
+  return channels.map((_, i) => flat.slice(i * 40, i * 40 + 40));
+}
 export function setMuted(channel: number, muted: boolean): void {
   N.setMuted(channel, muted);
 }

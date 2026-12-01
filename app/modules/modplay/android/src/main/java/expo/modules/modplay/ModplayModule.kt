@@ -74,6 +74,14 @@ class ModplayModule : Module() {
       } ?: emptyList()
       levels
     }
+    Function("scopes") { chans: List<Int> ->
+      val levels: List<Double> = Engine.with<List<Double>> { p ->
+        val out = FloatArray(chans.size * 40)
+        Native.scopes(p, chans.toIntArray(), out)
+        out.map { x -> x.toDouble() }
+      } ?: emptyList()
+      levels
+    }
     Function("setMuted") { ch: Int, on: Boolean -> Engine.with<Unit> { Native.setMuted(it, ch, on) }; Unit }
     Function("isMuted") { ch: Int -> Engine.with<Boolean> { Native.isMuted(it, ch) } ?: false }
     Function("setNowPlaying") { n: NowPlaying -> Engine.setNowPlaying(n.title, n.artist) }
@@ -329,6 +337,7 @@ internal object Native {
   @JvmStatic external fun statusJson(p: Long): String?
   @JvmStatic external fun rowsJson(p: Long, pattern: Int, first: Int, count: Int, volume: Boolean): String?
   @JvmStatic external fun vu(p: Long, out: FloatArray): Int
+  @JvmStatic external fun scopes(p: Long, chans: IntArray, out: FloatArray): Int
   @JvmStatic external fun setMuted(p: Long, ch: Int, on: Boolean)
   @JvmStatic external fun isMuted(p: Long, ch: Int): Boolean
 }

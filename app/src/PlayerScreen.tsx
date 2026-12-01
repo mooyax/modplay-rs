@@ -3,13 +3,15 @@
 //
 // Many channels: the strip at the top shows a meter for every channel, with a frame around
 // the channels the pattern view shows (drag it to move); the pattern view shows
-//   detail   note, instrument, effect      4–5 channels on a phone held upright
+//   detail   note, instrument, effect      4–5 channels on a phone held upright, with each
+//            channel's waveform (in the meters for 4 channels, over the columns for more)
 //   notes    the note only                 12–14 channels
 //   overview a coloured mark per note (colour = instrument), every channel at once
 // Channels the song never plays are left out (setting). Tapping a channel opens a sheet:
 // mute, solo, show it here.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Modal, PanResponder, Pressable, ScrollView, Text, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
+import Svg, { Line, Polyline } from "react-native-svg";
 import * as Modplay from "../modules/modplay/src";
 import { INSTRUMENT_COLORS, MONO } from "./theme";
 import { Chip, IconButton, Panel, useApp } from "./ui";
@@ -31,6 +33,19 @@ type Props = {
   onBack: () => void;
   onToggleRepeat: () => void;
 };
+
+/** a channel's waveform: 40 points, -1..1 */
+function Scope({ points, width, height, color, base }: { points?: number[]; width: number; height: number; color: string; base: string }) {
+  const n = points?.length ?? 0;
+  const mid = height / 2;
+  const d = n > 1 ? points!.map((y, i) => `${((i / (n - 1)) * width).toFixed(1)},${(mid - y * (mid - 1)).toFixed(1)}`).join(" ") : "";
+  return (
+    <Svg width={width} height={height}>
+      <Line x1={0} y1={mid} x2={width} y2={mid} stroke={base} strokeWidth={1} />
+      {d !== "" && <Polyline points={d} fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round" />}
+    </Svg>
+  );
+}
 
 /** "C-301A0F" (8 chars) -> parts */
 function parseCell(c: string) {
@@ -73,6 +88,8 @@ export default function PlayerScreen(p: Props) {
   const [status, setStatus] = useState<Modplay.Status | null>(null);
   const [rows, setRows] = useState<{ first: number; cells: string[][] }>({ first: 0, cells: [] });
   const [vu, setVu] = useState<number[]>([]);
+  // waveforms of the channels shown (detail view only)
+  const [scopes, setScopes] = useState<Record<number, number[]>>({});
   const [muted, setMuted] = useState<boolean[]>([]);
   const [solo, setSolo] = useState<number | null>(null);
   const [sheet, setSheet] = useState<number | null>(null);
@@ -95,7 +112,10 @@ export default function PlayerScreen(p: Props) {
   const cols = view === "overview" ? chans.length : Math.max(1, Math.min(chans.length, Math.floor(patW / colW)));
   const start = Math.max(0, Math.min(winStart, chans.length - cols));
   const shown = view === "overview" ? chans : chans.slice(start, start + cols);
-  const nRows = Math.max(5, Math.floor((patH - 28) / (view === "overview" ? 12 : LINE)));
+  const scopeRow = view === "detail" && chans.length > 4;
+  const nRows = Math.max(5, Math.floor((patH - 28 - (scopeRow ? 34 : 0)) / (view === "overview" ? 12 : LINE)));
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
 
   // follow the song while the app is in front
   useEffect(() => {
@@ -122,6 +142,13 @@ export default function PlayerScreen(p: Props) {
       });
       setRows({ first, cells: Array.from({ length: from - first }, () => [] as string[]).concat(cells) });
       setVu(Modplay.vu());
+      if (view === "detail") {
+        const sh = shownRef.current;
+        const sc = Modplay.scopes(sh);
+        const m: Record<number, number[]> = {};
+        sh.forEach((ch, i) => (m[ch] = sc[i]));
+        setScopes(m);
+      }
     }, 50);
     return () => {
       clearInterval(timer);
@@ -160,6 +187,7 @@ export default function PlayerScreen(p: Props) {
     [chans.length, cols],
   );
 
+  const meterW = useRef(60);
   const insColor = (n: number) => (n > 0 ? INSTRUMENT_COLORS[(n - 1) % INSTRUMENT_COLORS.length] : theme.faint);
 
   // ---------- pieces ----------
@@ -187,12 +215,17 @@ export default function PlayerScreen(p: Props) {
           accessibilityRole="button"
           accessibilityLabel={`${t("channel")} ${ch + 1}`}
           onPress={() => setSheet(ch)}
-          style={{ flex: 1, height: 48, borderRadius: theme.radius ? 10 : 0, backgroundColor: theme.panel, borderWidth: theme.border, borderColor: theme.borderColor, padding: 7, justifyContent: "space-between", opacity: muted[ch] ? 0.4 : 1 }}
+          onLayout={(e) => (meterW.current = e.nativeEvent.layout.width - 14)}
+          style={{ flex: 1, height: view === "detail" ? 76 : 48, borderRadius: theme.radius ? 10 : 0, backgroundColor: view === "detail" ? theme.patBg : theme.panel, borderWidth: theme.border, borderColor: theme.borderColor, padding: 7, justifyContent: "space-between", opacity: muted[ch] ? 0.4 : 1 }}
         >
           <Text style={{ color: theme.dim, fontSize: 10, fontFamily: MONO }}>CH{ch + 1}</Text>
-          <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.faint }}>
-            <View style={{ width: `${Math.round((vu[ch] ?? 0) * 100)}%`, height: 6, borderRadius: 3, backgroundColor: theme.acc }} />
-          </View>
+          {view === "detail" ? (
+            <Scope points={scopes[ch]} width={Math.max(20, meterW.current)} height={46} color={theme.acc} base={theme.faint} />
+          ) : (
+            <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.faint }}>
+              <View style={{ width: `${Math.round((vu[ch] ?? 0) * 100)}%`, height: 6, borderRadius: 3, backgroundColor: theme.acc }} />
+            </View>
+          )}
         </Pressable>
       ))}
     </View>
@@ -244,6 +277,16 @@ export default function PlayerScreen(p: Props) {
 
   const textView = (
     <View>
+      {scopeRow && (
+        <View style={{ flexDirection: "row", paddingHorizontal: 6, paddingBottom: 4 }}>
+          <View style={{ width: 26 }} />
+          {shown.map((ch) => (
+            <View key={ch} style={{ width: colW, opacity: muted[ch] ? 0.35 : 1 }}>
+              <Scope points={scopes[ch]} width={colW - 10} height={30} color={theme.acc} base={theme.faint} />
+            </View>
+          ))}
+        </View>
+      )}
       <View style={{ flexDirection: "row", paddingHorizontal: 6, paddingBottom: 4 }}>
         <Text style={{ width: 26 }} />
         {shown.map((ch) => (

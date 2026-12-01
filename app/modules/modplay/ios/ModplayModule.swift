@@ -329,6 +329,14 @@ public class ModplayModule: Module {
         return v.prefix(n).map(Double.init)
       } ?? []
     }
+    Function("scopes") { (chans: [Int]) -> [Double] in
+      E.with { p -> [Double] in
+        let c = chans.map { UInt32(max(0, $0)) }
+        var out = [Float](repeating: 0, count: c.count * 40)
+        _ = mp_scopes(p, c, UInt32(c.count), &out)
+        return out.map(Double.init)
+      } ?? []
+    }
     Function("setMuted") { (ch: Int, on: Bool) in _ = E.with { mp_set_muted($0, UInt32(max(0, ch)), on ? 1 : 0) } }
     Function("isMuted") { (ch: Int) -> Bool in E.with { mp_is_muted($0, UInt32(max(0, ch))) != 0 } ?? false }
     Function("setNowPlaying") { (n: MPNowPlaying) in E.setNowPlaying(n) }

@@ -301,6 +301,36 @@ pub unsafe extern "C" fn mp_vu(p: *const MpPlayer, out: *mut f32, n: u32) -> u32
     nch as u32
 }
 
+/// Waveforms for display ("scopes"): for each of the `n` channels in `chans`, 40 points
+/// (-1..1) of the sample the channel is playing, scaled by its volume, into `out`
+/// (40 * n floats). A silent channel, or one the engine has no scope for, is flat.
+/// Returns the channels written.
+#[no_mangle]
+pub unsafe extern "C" fn mp_scopes(p: *const MpPlayer, chans: *const u32, n: u32, out: *mut f32) -> u32 {
+    if chans.is_null() || out.is_null() {
+        return 0;
+    }
+    let Some(s) = state(p) else { return 0 };
+    let chans = std::slice::from_raw_parts(chans, n as usize);
+    let out = std::slice::from_raw_parts_mut(out, n as usize * SCOPE_POINTS);
+    for (k, &ch) in chans.iter().enumerate() {
+        let dst = &mut out[k * SCOPE_POINTS..(k + 1) * SCOPE_POINTS];
+        match s.p.scope(ch as usize) {
+            Some(sc) => {
+                let g = sc.volume.min(64) as f32 / 64.0 / 128.0;
+                for (d, &x) in dst.iter_mut().zip(sc.samples.iter()) {
+                    *d = x as f32 * g;
+                }
+            }
+            None => dst.fill(0.0),
+        }
+    }
+    n
+}
+
+/// points per channel in mp_scopes
+pub const SCOPE_POINTS: usize = 40;
+
 #[no_mangle]
 pub unsafe extern "C" fn mp_set_muted(p: *const MpPlayer, ch: u32, muted: i32) {
     if let Some(mut s) = state(p) {

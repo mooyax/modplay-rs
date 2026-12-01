@@ -40,6 +40,9 @@ char *mp_rows_json(const MpPlayer *p, int32_t pattern, int32_t first_row, int32_
 
 /* VU levels 0..1 for up to n channels; returns the channels written */
 uint32_t mp_vu(const MpPlayer *p, float *out, uint32_t n);
+/* waveforms for display: 40 points (-1..1, scaled by the volume) for each of the n channels
+   in chans, into out (40 * n floats); returns the channels written */
+uint32_t mp_scopes(const MpPlayer *p, const uint32_t *chans, uint32_t n, float *out);
 void mp_set_muted(const MpPlayer *p, uint32_t ch, int32_t muted);
 int32_t mp_is_muted(const MpPlayer *p, uint32_t ch);
 uint32_t mp_num_channels(const MpPlayer *p);

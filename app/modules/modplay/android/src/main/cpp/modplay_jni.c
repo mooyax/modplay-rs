@@ -50,5 +50,15 @@ JNIEXPORT jint JNICALL FN(vu)(JNIEnv *env, jclass c, jlong p, jfloatArray out) {
   (*env)->ReleaseFloatArrayElements(env, out, o, 0);
   return (jint)got;
 }
+JNIEXPORT jint JNICALL FN(scopes)(JNIEnv *env, jclass c, jlong p, jintArray chans, jfloatArray out) {
+  (void)c;
+  jsize n = (*env)->GetArrayLength(env, chans);
+  jint *ch = (*env)->GetIntArrayElements(env, chans, NULL);
+  jfloat *o = (*env)->GetFloatArrayElements(env, out, NULL);
+  uint32_t got = mp_scopes(P(p), (const uint32_t *)ch, (uint32_t)n, o);
+  (*env)->ReleaseFloatArrayElements(env, out, o, 0);
+  (*env)->ReleaseIntArrayElements(env, chans, ch, JNI_ABORT);
+  return (jint)got;
+}
 JNIEXPORT void JNICALL FN(setMuted)(JNIEnv *env, jclass c, jlong p, jint ch, jboolean on) { (void)env; (void)c; mp_set_muted(P(p), (uint32_t)ch, on ? 1 : 0); }
 JNIEXPORT jboolean JNICALL FN(isMuted)(JNIEnv *env, jclass c, jlong p, jint ch) { (void)env; (void)c; return mp_is_muted(P(p), (uint32_t)ch) != 0; }

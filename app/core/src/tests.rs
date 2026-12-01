@@ -131,3 +131,18 @@ fn the_position_moves_with_loop_off() {
         unsafe { mp_free(p) };
     }
 }
+
+#[test]
+fn scopes() {
+    for d in [&include_bytes!("../testdata/loop-end.mod")[..], &include_bytes!("../testdata/loop-end.xm")[..], &include_bytes!("../testdata/loop-end.it")[..]] {
+        let p = load(d);
+        let mut buf = vec![0f32; 4800 * 2];
+        unsafe { mp_render(p, buf.as_mut_ptr(), 4800) };
+        let chans = [0u32, 1, 2, 3];
+        let mut out = vec![9f32; 4 * SCOPE_POINTS];
+        assert_eq!(unsafe { mp_scopes(p, chans.as_ptr(), 4, out.as_mut_ptr()) }, 4);
+        assert!(out.iter().all(|x| x.abs() <= 1.0), "{out:?}");
+        assert!(out.iter().any(|x| x.abs() > 0.01), "flat: {out:?}");
+        unsafe { mp_free(p) };
+    }
+}
