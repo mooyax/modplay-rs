@@ -7,18 +7,43 @@
 // print one line "MODPLAY_SELFTEST PASS ..." or "... FAIL ..." to the log. Other builds
 // don't: the test plays sound.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, PermissionsAndroid, Platform, StatusBar, Text, View } from "react-native";
+import { BackHandler, Linking, PermissionsAndroid, Platform, StatusBar, Text, View } from "react-native";
+import { File } from "expo-file-system";
 import * as DocumentPicker from "expo-document-picker";
 import * as Modplay from "./modules/modplay/src";
 import { resolveLang, translator } from "./src/i18n";
 import { THEMES } from "./src/theme";
 import { Ctx } from "./src/ui";
-import { bundledSongs, testSong, importedSongs, importFiles, loadSettings, removeImported, saveSettings, type Settings, type Song } from "./src/store";
-import LibraryScreen from "./src/LibraryScreen";
+import {
+  bundledSongs,
+  testSong,
+  importedSongs,
+  importFiles,
+  importUri,
+  loadPlaylists,
+  loadSettings,
+  removeImported,
+  savePlaylists,
+  saveSettings,
+  type Playlist,
+  type Settings,
+  type Song,
+} from "./src/store";
+import LibraryScreen, { type Filter } from "./src/LibraryScreen";
 import PlayerScreen from "./src/PlayerScreen";
 import SettingsScreen from "./src/SettingsScreen";
 
 const SELFTEST = process.env.EXPO_PUBLIC_MODPLAY_SELFTEST === "1";
+
+/** the list's song ids in a random order, starting with `first` */
+function shuffled(ids: string[], first?: string): string[] {
+  const a = ids.filter((id) => id !== first);
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return first && ids.includes(first) ? [first, ...a] : a;
+}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -68,6 +93,15 @@ export default function App() {
   const [paused, setPaused] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [playlists, setPlaylistsState] = useState<Playlist[]>(() => loadPlaylists());
+  const setPlaylists = useCallback((p: Playlist[]) => {
+    setPlaylistsState(p);
+    savePlaylists(p);
+  }, []);
+  const [filter, setFilter] = useState<Filter>("all");
+  // what plays next: the list a song was opened from (song ids), and its shuffled order
+  const queue = useRef<string[]>([]);
+  const order = useRef<string[]>([]);
   // while the self-test runs, its songs' ends are not the app's
   const testing = useRef(false);
 
@@ -75,8 +109,13 @@ export default function App() {
   const ref = useRef({ songs, current, settings });
   ref.current = { songs, current, settings };
 
-  const open = useCallback((song: Song, andPlay: boolean) => {
+  /** `list`: the songs it was opened from (they play next) */
+  const open = useCallback((song: Song, andPlay: boolean, list?: Song[]) => {
     const s = ref.current.settings;
+    if (list) {
+      queue.current = list.map((x) => x.id);
+      order.current = shuffled(queue.current, song.id);
+    }
     try {
       const inf = Modplay.load(song.uri, { loop: s.endAction === "repeat", stereoSeparation: s.stereo });
       setInfo(inf);
@@ -97,13 +136,22 @@ export default function App() {
 
   const step = useCallback(
     (d: number, andPlay: boolean) => {
-      const { songs, current } = ref.current;
-      if (songs.length === 0) return;
-      let i = current ? songs.findIndex((s) => s.id === current.id) : -1;
+      const { songs, current, settings } = ref.current;
+      const byId = new Map(songs.map((s) => [s.id, s]));
+      // the queue's songs that still exist, in play order
+      let ids = (settings.shuffle ? order.current : queue.current).filter((id) => byId.has(id));
+      if (ids.length === 0) {
+        ids = songs.map((s) => s.id);
+        queue.current = ids;
+        order.current = shuffled(ids, current?.id);
+        if (settings.shuffle) ids = order.current;
+      }
+      if (ids.length === 0) return;
+      let i = current ? ids.indexOf(current.id) : -1;
       // skip songs that cannot be played (at most once around)
-      for (let k = 0; k < songs.length; k++) {
-        i = (((i + d) % songs.length) + songs.length) % songs.length;
-        if (open(songs[i], andPlay)) return;
+      for (let k = 0; k < ids.length; k++) {
+        i = (((i + d) % ids.length) + ids.length) % ids.length;
+        if (open(byId.get(ids[i])!, andPlay)) return;
       }
     },
     [open],
@@ -164,6 +212,35 @@ export default function App() {
     };
   }, [step]);
 
+  // songs opened with modplay from other apps (Files, mail, a file manager)
+  const openUrl = useCallback(
+    async (url: string | null) => {
+      if (!url || !/^(file|content):/.test(url)) return;
+      const name = await importUri(url);
+      // iOS copies the file into Documents/Inbox for us: that copy is no longer needed
+      if (url.includes("/Inbox/")) {
+        try {
+          new File(url).delete();
+        } catch {}
+      }
+      const list = importedSongs();
+      setImported(list);
+      const song = list.find((s) => s.file === name);
+      if (!song) {
+        setError(`${t("openFailed")}: ${decodeURIComponent(url.split("/").pop() ?? url)}`);
+        return;
+      }
+      setFilter("imported");
+      if (open(song, true, list)) setScreen("player");
+    },
+    [open, t],
+  );
+  useEffect(() => {
+    Linking.getInitialURL().then(openUrl);
+    const sub = Linking.addEventListener("url", (e) => openUrl(e.url));
+    return () => sub.remove();
+  }, [openUrl]);
+
   // the end-of-song setting applies to the song playing now too
   useEffect(() => {
     if (current) Modplay.setLoop(settings.endAction === "repeat");
@@ -202,17 +279,25 @@ export default function App() {
         onNext={() => step(1, !paused)}
         onBack={() => setScreen("library")}
         onToggleRepeat={() => setSettings({ ...settings, endAction: settings.endAction === "repeat" ? "next" : "repeat" })}
+        onToggleShuffle={() => {
+          if (!settings.shuffle) order.current = shuffled(queue.current, current.id);
+          setSettings({ ...settings, shuffle: !settings.shuffle });
+        }}
       />
     );
   } else {
     body = (
       <LibraryScreen
         songs={ready ? songs : imported}
+        playlists={playlists}
+        onPlaylists={setPlaylists}
+        filter={filter}
+        onFilter={setFilter}
         current={current}
         currentTitle={current?.credit?.title ?? (info?.title.trim() || current?.file || "")}
         paused={paused}
-        onOpen={(s) => {
-          if (open(s, true)) setScreen("player");
+        onOpen={(s, list) => {
+          if (open(s, true, list)) setScreen("player");
         }}
         onShowPlayer={() => setScreen("player")}
         onPlay={play}
@@ -221,6 +306,7 @@ export default function App() {
         onRemove={(s) => {
           removeImported(s.file);
           setImported(importedSongs());
+          setPlaylists(playlists.map((pl) => ({ ...pl, songs: pl.songs.filter((id) => id !== s.id) })));
         }}
         onSettings={() => setScreen("settings")}
       />

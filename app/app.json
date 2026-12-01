@@ -9,12 +9,177 @@
     "ios": {
       "bundleIdentifier": "com.mooyax.modplay",
       "infoPlist": {
-        "UIBackgroundModes": ["audio"],
-        "ITSAppUsesNonExemptEncryption": false
+        "UIBackgroundModes": [
+          "audio"
+        ],
+        "ITSAppUsesNonExemptEncryption": false,
+        "UTImportedTypeDeclarations": [
+          {
+            "UTTypeIdentifier": "com.mooyax.modplay.mod",
+            "UTTypeConformsTo": [
+              "public.data",
+              "public.audio"
+            ],
+            "UTTypeDescription": "MOD music",
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "mod"
+              ],
+              "public.mime-type": [
+                "audio/mod",
+                "audio/x-mod"
+              ]
+            }
+          },
+          {
+            "UTTypeIdentifier": "com.mooyax.modplay.xm",
+            "UTTypeConformsTo": [
+              "public.data",
+              "public.audio"
+            ],
+            "UTTypeDescription": "XM music",
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "xm"
+              ],
+              "public.mime-type": [
+                "audio/xm",
+                "audio/x-xm"
+              ]
+            }
+          },
+          {
+            "UTTypeIdentifier": "com.mooyax.modplay.it",
+            "UTTypeConformsTo": [
+              "public.data",
+              "public.audio"
+            ],
+            "UTTypeDescription": "IT music",
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "it"
+              ],
+              "public.mime-type": [
+                "audio/it",
+                "audio/x-it"
+              ]
+            }
+          },
+          {
+            "UTTypeIdentifier": "com.mooyax.modplay.s3m",
+            "UTTypeConformsTo": [
+              "public.data",
+              "public.audio"
+            ],
+            "UTTypeDescription": "S3M music",
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "s3m"
+              ],
+              "public.mime-type": [
+                "audio/s3m",
+                "audio/x-s3m"
+              ]
+            }
+          }
+        ],
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "Tracker music",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "com.mooyax.modplay.mod",
+              "com.mooyax.modplay.xm",
+              "com.mooyax.modplay.it",
+              "com.mooyax.modplay.s3m"
+            ]
+          }
+        ],
+        "LSSupportsOpeningDocumentsInPlace": false
       }
     },
     "android": {
-      "package": "com.mooyax.modplay"
+      "package": "com.mooyax.modplay",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "category": [
+            "DEFAULT"
+          ],
+          "data": [
+            {
+              "scheme": "content",
+              "mimeType": "audio/mod"
+            },
+            {
+              "scheme": "content",
+              "mimeType": "audio/x-mod"
+            },
+            {
+              "scheme": "content",
+              "mimeType": "audio/xm"
+            },
+            {
+              "scheme": "content",
+              "mimeType": "audio/x-xm"
+            },
+            {
+              "scheme": "content",
+              "mimeType": "audio/it"
+            },
+            {
+              "scheme": "content",
+              "mimeType": "audio/x-it"
+            },
+            {
+              "scheme": "content",
+              "mimeType": "audio/s3m"
+            },
+            {
+              "scheme": "content",
+              "mimeType": "audio/x-s3m"
+            },
+            {
+              "scheme": "file",
+              "mimeType": "audio/mod"
+            },
+            {
+              "scheme": "file",
+              "mimeType": "audio/x-mod"
+            },
+            {
+              "scheme": "file",
+              "mimeType": "audio/xm"
+            },
+            {
+              "scheme": "file",
+              "mimeType": "audio/x-xm"
+            },
+            {
+              "scheme": "file",
+              "mimeType": "audio/it"
+            },
+            {
+              "scheme": "file",
+              "mimeType": "audio/x-it"
+            },
+            {
+              "scheme": "file",
+              "mimeType": "audio/s3m"
+            },
+            {
+              "scheme": "file",
+              "mimeType": "audio/x-s3m"
+            }
+          ]
+        }
+      ]
+    },
+    "extra": {
+      "eas": {
+        "projectId": "384f82b4-0d21-4dbc-b26b-c63a35a20ad9"
+      }
     }
   }
 }

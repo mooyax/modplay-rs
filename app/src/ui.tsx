@@ -1,6 +1,6 @@
 // Small shared pieces: icons drawn with views (no icon font), buttons, chips.
-import { createContext, useContext, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { Modal, Pressable, StyleSheet, Text, TextInput, View, type ViewStyle } from "react-native";
 import type { Theme } from "./theme";
 import type { T } from "./i18n";
 
@@ -149,13 +149,14 @@ export function IconButton({
   );
 }
 
-export function Chip({ label, on, onPress, disabled }: { label: string; on: boolean; onPress: () => void; disabled?: boolean }) {
+export function Chip({ label, on, onPress, onLongPress, disabled }: { label: string; on: boolean; onPress: () => void; onLongPress?: () => void; disabled?: boolean }) {
   const { theme } = useApp();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: on, disabled }}
       onPress={onPress}
+      onLongPress={onLongPress}
       disabled={disabled}
       style={{
         height: 32,
@@ -203,3 +204,64 @@ export function Panel({ children, style }: { children: ReactNode; style?: ViewSt
 export const styles = StyleSheet.create({
   rowCenter: { flexDirection: "row", alignItems: "center" },
 });
+
+/** a sheet from the bottom with a title and buttons */
+export function Sheet({ title, children, onClose }: { title?: string; children: ReactNode; onClose: () => void }) {
+  const { theme, t } = useApp();
+  return (
+    <Modal transparent animationType="slide" visible onRequestClose={onClose}>
+      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.45)" }} onPress={onClose} accessibilityLabel={t("close")} />
+      <View style={{ backgroundColor: theme.panel, borderTopLeftRadius: theme.radius * 1.6, borderTopRightRadius: theme.radius * 1.6, borderWidth: theme.border, borderColor: theme.borderColor, padding: 18, paddingBottom: 34, gap: 8 }}>
+        {title ? (
+          <Text numberOfLines={1} style={{ color: theme.text, fontSize: 17, fontWeight: "700", marginBottom: 4 }}>
+            {title}
+          </Text>
+        ) : null}
+        {children}
+      </View>
+    </Modal>
+  );
+}
+
+export function SheetButton({ label, onPress, danger, on }: { label: string; onPress: () => void; danger?: boolean; on?: boolean }) {
+  const { theme } = useApp();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 14, justifyContent: "center", borderRadius: theme.radius, backgroundColor: on ? theme.chipOn : pressed ? theme.panel2 : theme.patBg })}
+    >
+      <Text style={{ color: danger ? "#FF8A80" : theme.text, fontSize: 15 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** asks for a name (playlists) */
+export function NameInput({ title, initial, onDone, onClose }: { title: string; initial?: string; onDone: (name: string) => void; onClose: () => void }) {
+  const { theme, t } = useApp();
+  const [v, setV] = useState(initial ?? "");
+  const ok = () => {
+    if (v.trim()) onDone(v.trim());
+  };
+  return (
+    <Sheet title={title} onClose={onClose}>
+      <TextInput
+        autoFocus
+        value={v}
+        onChangeText={setV}
+        onSubmitEditing={ok}
+        returnKeyType="done"
+        accessibilityLabel={title}
+        style={{ minHeight: 46, paddingHorizontal: 12, borderRadius: theme.radius, borderWidth: 1, borderColor: theme.faint, color: theme.text, fontSize: 16, backgroundColor: theme.patBg }}
+      />
+      <View style={{ flexDirection: "row", gap: 8, marginTop: 6 }}>
+        <View style={{ flex: 1 }}>
+          <SheetButton label={t("cancel")} onPress={onClose} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <SheetButton label={t("ok")} onPress={ok} on />
+        </View>
+      </View>
+    </Sheet>
+  );
+}

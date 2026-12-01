@@ -54,6 +54,18 @@ const JA = {
   themeAmiga: "Amiga",
   themeDos: "DOS",
   themeLight: "ライト",
+  newPlaylist: "プレイリスト",
+  playlistName: "プレイリストの名前",
+  addToPlaylist: "プレイリストに追加",
+  removeFromPlaylist: "このプレイリストから外す",
+  rename: "名前を変える",
+  deletePlaylist: "プレイリストを消す",
+  cancel: "やめる",
+  ok: "OK",
+  shuffle: "シャッフル",
+  emptyPlaylist: "まだ曲がありません。曲を長押しして「プレイリストに追加」で入れられます。",
+  added: "追加しました",
+  openFailed: "開けませんでした",
 } as const;
 
 export type Key = keyof typeof JA;
@@ -107,6 +119,18 @@ const EN: Record<Key, string> = {
   themeAmiga: "Amiga",
   themeDos: "DOS",
   themeLight: "Light",
+  newPlaylist: "Playlist",
+  playlistName: "Playlist name",
+  addToPlaylist: "Add to playlist",
+  removeFromPlaylist: "Remove from this playlist",
+  rename: "Rename",
+  deletePlaylist: "Delete playlist",
+  cancel: "Cancel",
+  ok: "OK",
+  shuffle: "Shuffle",
+  emptyPlaylist: "No songs yet. Long-press a song and choose \"Add to playlist\".",
+  added: "Added",
+  openFailed: "Could not open",
 };
 
 export function resolveLang(s: LangSetting): Lang {

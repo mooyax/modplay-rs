@@ -32,6 +32,7 @@ type Props = {
   onNext: () => void;
   onBack: () => void;
   onToggleRepeat: () => void;
+  onToggleShuffle: () => void;
 };
 
 /** a channel's waveform: 40 points, -1..1 */
@@ -381,7 +382,9 @@ export default function PlayerScreen(p: Props) {
         <IconButton name="prev" label={t("previous")} onPress={p.onPrev} size={52} />
         {p.paused ? <IconButton name="play" label={t("play")} onPress={p.onPlay} size={68} primary /> : <IconButton name="pause" label={t("pause")} onPress={p.onPause} size={68} primary />}
         <IconButton name="next" label={t("next")} onPress={p.onNext} size={52} />
-        <View style={{ width: 44 }} />
+        <Pressable accessibilityRole="button" accessibilityLabel={t("shuffle")} accessibilityState={{ selected: p.settings.shuffle }} onPress={p.onToggleShuffle} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+          <Text style={{ color: p.settings.shuffle ? theme.acc : theme.dim, fontSize: 12, fontWeight: "700", fontFamily: MONO }}>RND</Text>
+        </Pressable>
       </View>
     </View>
   );

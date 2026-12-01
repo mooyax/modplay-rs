@@ -1,6 +1,7 @@
 // What the app keeps between launches: the settings, and the songs the user imported
 // (copied into the app's documents folder, songs/).
 import { Directory, File, Paths } from "expo-file-system";
+import { copyAsync } from "expo-file-system/legacy";
 import { Asset } from "expo-asset";
 import type { LangSetting } from "./i18n";
 import type { ThemeName } from "./theme";
@@ -17,6 +18,8 @@ export type Settings = {
   /** stereo separation for MODs, % */
   stereo: number;
   endAction: "next" | "repeat";
+  /** play the songs of the list in a random order */
+  shuffle: boolean;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -26,6 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hideUnused: true,
   stereo: 20,
   endAction: "next",
+  shuffle: false,
 };
 
 const settingsFile = () => new File(Paths.document, "settings.json");
@@ -115,8 +119,71 @@ export function importFiles(files: { uri: string; name: string }[]): string[] {
   return added;
 }
 
+/**
+ * Copies a song another app opened with modplay (iOS: a file URL, Android: a content URL)
+ * into songs/. `name` is the file name if known. Returns the new file name, or null.
+ * A name without a song extension gets one from the file's content.
+ */
+export async function importUri(uri: string, name?: string): Promise<string | null> {
+  const dir = songsDir();
+  let base = name ?? decodeURIComponent(uri.split(/[?#]/)[0].split("/").pop() ?? "song");
+  base = base.replace(/[\/\\:]/g, "_") || "song";
+  const tmp = new File(dir, `.incoming-${Date.now()}`);
+  try {
+    await copyAsync({ from: uri, to: tmp.uri });
+  } catch {
+    return null;
+  }
+  if (!SONG_EXT.test(base)) base += "." + sniffExt(tmp);
+  const dot = base.lastIndexOf(".");
+  const stem = base.slice(0, dot);
+  const ext = base.slice(dot);
+  let n = base;
+  for (let i = 2; new File(dir, n).exists; i++) n = `${stem} (${i})${ext}`;
+  try {
+    tmp.move(new File(dir, n));
+  } catch {
+    return null;
+  }
+  return n;
+}
+
+/** the format of a song file by its content */
+function sniffExt(f: File): string {
+  try {
+    const b = f.bytesSync().subarray(0, 1084);
+    const at = (o: number, s: string) => [...s].every((c, i) => b[o + i] === c.charCodeAt(0));
+    if (at(0, "Extended Module:")) return "xm";
+    if (at(0, "IMPM")) return "it";
+    if (at(44, "SCRM")) return "s3m";
+  } catch {}
+  return "mod";
+}
+
 export function removeImported(file: string) {
   try {
     new File(songsDir(), file).delete();
+  } catch {}
+}
+
+// ---------- playlists ----------
+
+export type Playlist = { id: string; name: string; songs: string[] };
+
+const playlistsFile = () => new File(Paths.document, "playlists.json");
+
+export function loadPlaylists(): Playlist[] {
+  try {
+    const f = playlistsFile();
+    if (f.exists) return JSON.parse(f.textSync());
+  } catch {}
+  return [];
+}
+
+export function savePlaylists(p: Playlist[]) {
+  try {
+    const f = playlistsFile();
+    if (!f.exists) f.create();
+    f.write(JSON.stringify(p));
   } catch {}
 }
