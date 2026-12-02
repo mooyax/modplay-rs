@@ -1,4 +1,4 @@
-# Builds the modplay app (app/) for Android and iOS, runs it on an emulator / simulator, and
+# Builds the Featherplay app (app/, the modplay player) for Android and iOS, runs it on an emulator / simulator, and
 # checks its self-test line in the log. Also runs the player C API's tests (app/core). The
 # Android APK is kept as an artifact: it installs on a real phone as it is.
 name: App
@@ -78,7 +78,7 @@ jobs:
           script: |
             adb install -r app/android/app/build/outputs/apk/release/app-release.apk
             adb logcat -c
-            adb shell am start -n com.mooyax.modplay/.MainActivity
+            adb shell am start -n com.mooyax.featherplay/.MainActivity
             sleep 25
             adb logcat -d > logcat.txt; grep -E "MODPLAY|modplay|AndroidRuntime|FATAL" logcat.txt | head -60
             grep -q "MODPLAY_SELFTEST PASS" logcat.txt
@@ -130,9 +130,9 @@ jobs:
           app=$(ls -d build/Build/Products/Release-iphonesimulator/*.app | head -1)
           xcrun simctl install "$dev" "$app"
           sleep 5
-          xcrun simctl spawn "$dev" log stream --style compact --predicate 'process == "modplay"' > sim.log 2>&1 &
+          xcrun simctl spawn "$dev" log stream --style compact --predicate 'process == "Featherplay"' > sim.log 2>&1 &
           sleep 3
-          for i in 1 2 3; do xcrun simctl launch "$dev" com.mooyax.modplay && break; sleep 10; done
+          for i in 1 2 3; do xcrun simctl launch "$dev" com.mooyax.featherplay && break; sleep 10; done
           for i in $(seq 1 30); do grep -q "MODPLAY_SELFTEST" sim.log && break; sleep 2; done
           grep -E "MODPLAY_SELFTEST" sim.log || grep -iE "exception|crash|fault" sim.log | head -40 || true
           grep -q "MODPLAY_SELFTEST PASS" sim.log

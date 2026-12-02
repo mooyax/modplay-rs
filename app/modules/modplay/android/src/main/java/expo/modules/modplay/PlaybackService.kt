@@ -125,7 +125,7 @@ class PlaybackService : Service() {
       PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
     return b.setSmallIcon(if (playing) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause)
-      .setContentTitle(Engine.title.ifEmpty { "modplay" })
+      .setContentTitle(Engine.title.ifEmpty { applicationInfo.loadLabel(packageManager).toString() })
       .setContentText(Engine.artist)
       .setContentIntent(open)
       .setOngoing(playing)

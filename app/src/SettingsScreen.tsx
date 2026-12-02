@@ -143,8 +143,8 @@ export default function SettingsScreen({ settings, onChange, onBack }: Props) {
 
   const licenses = (
     <View style={{ gap: 12 }}>
-      <Text style={{ color: theme.text, fontSize: 15, lineHeight: 22 }}>modplay — tracker music (MOD / XM / IT / S3M) played by engines written in Rust.</Text>
-      {credit("modplay-rs", REPO, "— this app and its player (BSD-3-Clause)")}
+      <Text style={{ color: theme.text, fontSize: 15, lineHeight: 22 }}>Featherplay — tracker music (MOD / XM / IT / S3M) played by engines written in Rust.</Text>
+      {credit("modplay-rs", REPO, "— the source of this app and its player (BSD-3-Clause)")}
       {credit("featheraudio", "https://github.com/mooyax/featheraudio", "— the playback engines (MIT / Apache-2.0, with the BSD-3-Clause parts below)")}
       {credit("pt2-clone", "https://github.com/8bitbubsy/pt2-clone", "by Olav Sørensen (8bitbubsy) — the MOD engine is a port of its replayer, Paula emulation and filters (BSD-3-Clause)")}
       {credit("ft2-clone", "https://github.com/8bitbubsy/ft2-clone", "by Olav Sørensen (8bitbubsy) — the XM engine is a port of its replayer (BSD-3-Clause)")}

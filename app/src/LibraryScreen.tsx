@@ -64,7 +64,7 @@ export default function LibraryScreen(p: Props) {
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: 44 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 }}>
-        <Text style={{ color: theme.text, fontSize: 26, fontWeight: "700" }}>modplay</Text>
+        <Text style={{ color: theme.text, fontSize: 26, fontWeight: "700" }}>Featherplay</Text>
         <View style={{ flexDirection: "row", gap: 8 }}>
           <IconButton name="sliders" label={t("settings")} onPress={p.onSettings} />
           <IconButton name="plus" label={t("importSongs")} onPress={p.onImport} primary />

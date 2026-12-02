@@ -1,13 +1,13 @@
 {
   "expo": {
-    "name": "modplay",
+    "name": "Featherplay",
     "slug": "modplay",
     "version": "0.1.0",
     "orientation": "default",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#101418",
     "ios": {
-      "bundleIdentifier": "com.mooyax.modplay",
+      "bundleIdentifier": "com.mooyax.featherplay",
       "infoPlist": {
         "UIBackgroundModes": [
           "audio"
@@ -15,7 +15,7 @@
         "ITSAppUsesNonExemptEncryption": false,
         "UTImportedTypeDeclarations": [
           {
-            "UTTypeIdentifier": "com.mooyax.modplay.mod",
+            "UTTypeIdentifier": "com.mooyax.featherplay.mod",
             "UTTypeConformsTo": [
               "public.data",
               "public.audio"
@@ -32,7 +32,7 @@
             }
           },
           {
-            "UTTypeIdentifier": "com.mooyax.modplay.xm",
+            "UTTypeIdentifier": "com.mooyax.featherplay.xm",
             "UTTypeConformsTo": [
               "public.data",
               "public.audio"
@@ -49,7 +49,7 @@
             }
           },
           {
-            "UTTypeIdentifier": "com.mooyax.modplay.it",
+            "UTTypeIdentifier": "com.mooyax.featherplay.it",
             "UTTypeConformsTo": [
               "public.data",
               "public.audio"
@@ -66,7 +66,7 @@
             }
           },
           {
-            "UTTypeIdentifier": "com.mooyax.modplay.s3m",
+            "UTTypeIdentifier": "com.mooyax.featherplay.s3m",
             "UTTypeConformsTo": [
               "public.data",
               "public.audio"
@@ -89,10 +89,10 @@
             "CFBundleTypeRole": "Viewer",
             "LSHandlerRank": "Alternate",
             "LSItemContentTypes": [
-              "com.mooyax.modplay.mod",
-              "com.mooyax.modplay.xm",
-              "com.mooyax.modplay.it",
-              "com.mooyax.modplay.s3m"
+              "com.mooyax.featherplay.mod",
+              "com.mooyax.featherplay.xm",
+              "com.mooyax.featherplay.it",
+              "com.mooyax.featherplay.s3m"
             ]
           }
         ],
@@ -100,7 +100,7 @@
       }
     },
     "android": {
-      "package": "com.mooyax.modplay",
+      "package": "com.mooyax.featherplay",
       "intentFilters": [
         {
           "action": "VIEW",
