@@ -14,7 +14,7 @@ import { AppState, Modal, PanResponder, Pressable, ScrollView, Text, View, useWi
 import Svg, { Line, Polyline } from "react-native-svg";
 import * as Modplay from "../modules/modplay/src";
 import { INSTRUMENT_COLORS, MONO, frame } from "./theme";
-import { Chip, Icon, IconButton, Panel, useApp } from "./ui";
+import { Chip, Icon, IconButton, Panel, SheetButton, useApp } from "./ui";
 import type { Settings, Song, View as ViewKind } from "./store";
 
 const LINE = 20;
@@ -31,6 +31,7 @@ type Props = {
   onPrev: () => void;
   onNext: () => void;
   onBack: () => void;
+  onExport: () => void;
   onToggleRepeat: () => void;
   onToggleShuffle: () => void;
 };
@@ -427,6 +428,13 @@ export default function PlayerScreen(p: Props) {
             {p.song.credit.artist} · {p.song.credit.license}
           </Text>
         )}
+        <SheetButton
+          label={t("exportM4a")}
+          onPress={() => {
+            setShowInfo(false);
+            p.onExport();
+          }}
+        />
         <Text style={{ color: theme.dim, fontSize: 12, marginTop: 6 }}>{t("instruments")}</Text>
         <ScrollView>
           {info.samples.map((s, i) =>

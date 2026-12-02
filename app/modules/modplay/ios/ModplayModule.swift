@@ -307,10 +307,60 @@ private func readFile(_ path: String) throws -> Data {
   return d
 }
 
+// ---- export: a song as an .m4a file ----
+
+/// Writes `data` (a song file) to `dst` as AAC in .m4a: the Rust player renders it
+/// (mp_export_*, the song to its end then a fade-out), AVAudioFile encodes it. Runs on the
+/// calling (background) thread; the song playing is not touched. Returns the seconds written.
+private func exportM4a(_ data: Data, to dst: URL, stereoSeparation: Int, fadeSeconds: Double, maxSeconds: Double, progress: (Int) -> Void) throws -> Double {
+  let rate = 44100.0
+  let e = data.withUnsafeBytes {
+    mp_export_begin($0.baseAddress?.assumingMemoryBound(to: UInt8.self), data.count, UInt32(rate), UInt32(max(0, min(100, stereoSeparation))), Float(fadeSeconds), Float(maxSeconds))
+  }
+  guard let e = e else {
+    throw Exception(name: "ModplayError", description: String(cString: mp_last_error()))
+  }
+  defer { mp_export_free(e) }
+  let total = mp_export_frames(e)
+  try? FileManager.default.removeItem(at: dst)
+  let settings: [String: Any] = [
+    AVFormatIDKey: kAudioFormatMPEG4AAC,
+    AVSampleRateKey: rate,
+    AVNumberOfChannelsKey: 2,
+    AVEncoderBitRateKey: 192_000,
+  ]
+  let chunk: AVAudioFrameCount = 4096
+  // the file is finished when it is released: keep it inside this block
+  try autoreleasepool {
+    let file = try AVAudioFile(forWriting: dst, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+    guard let pcm = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: chunk),
+          let ch = pcm.floatChannelData else {
+      throw Exception(name: "ModplayError", description: "cannot make the audio buffer")
+    }
+    var buf = [Float](repeating: 0, count: Int(chunk) * 2)
+    var done: UInt64 = 0
+    var lastPct = -1
+    while true {
+      let n = Int(buf.withUnsafeMutableBufferPointer { mp_export_next(e, $0.baseAddress, UInt32(chunk)) })
+      if n == 0 { break }
+      for i in 0..<n {
+        ch[0][i] = buf[i * 2]
+        ch[1][i] = buf[i * 2 + 1]
+      }
+      pcm.frameLength = AVAudioFrameCount(n)
+      try file.write(from: pcm)
+      done += UInt64(n)
+      let pct = Int(done * 100 / max(1, total))
+      if pct != lastPct { lastPct = pct; progress(pct) }
+    }
+  }
+  return Double(total) / rate
+}
+
 public class ModplayModule: Module {
   public func definition() -> ModuleDefinition {
     Name("Modplay")
-    Events("onEnd", "onRemote")
+    Events("onEnd", "onRemote", "onExportProgress")
 
     let E = MPEngine.shared
 
@@ -354,5 +404,13 @@ public class ModplayModule: Module {
     Function("setMuted") { (ch: Int, on: Bool) in _ = E.with { mp_set_muted($0, UInt32(max(0, ch)), on ? 1 : 0) } }
     Function("isMuted") { (ch: Int) -> Bool in E.with { mp_is_muted($0, UInt32(max(0, ch))) != 0 } ?? false }
     Function("setNowPlaying") { (n: MPNowPlaying) in E.setNowPlaying(n) }
+
+    // the song as an .m4a file (runs off the main thread; "onExportProgress" 0..100)
+    AsyncFunction("exportM4a") { (src: String, dst: String, stereoSeparation: Int, fadeSeconds: Double, maxSeconds: Double) throws -> Double in
+      let url = dst.hasPrefix("file://") ? (URL(string: dst) ?? URL(fileURLWithPath: dst)) : URL(fileURLWithPath: dst)
+      return try exportM4a(try readFile(src), to: url, stereoSeparation: stereoSeparation, fadeSeconds: fadeSeconds, maxSeconds: maxSeconds) { [weak self] pct in
+        self?.sendEvent("onExportProgress", ["percent": pct])
+      }
+    }
   }
 }

@@ -8,7 +8,7 @@
 // don't: the test plays sound.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Linking, PermissionsAndroid, Platform, StatusBar, Text, View } from "react-native";
-import { File } from "expo-file-system";
+import { File, Paths } from "expo-file-system";
 import * as DocumentPicker from "expo-document-picker";
 import * as Modplay from "./modules/modplay/src";
 import { resolveLang, translator } from "./src/i18n";
@@ -32,6 +32,7 @@ import {
 import LibraryScreen, { type Filter } from "./src/LibraryScreen";
 import PlayerScreen from "./src/PlayerScreen";
 import SettingsScreen from "./src/SettingsScreen";
+import { exportSong } from "./src/exportSong";
 
 const SELFTEST = process.env.EXPO_PUBLIC_MODPLAY_SELFTEST === "1";
 
@@ -72,7 +73,16 @@ async function selfTest(songs: Song[], end: Song): Promise<string | null> {
   sub.remove();
   Modplay.pause();
   Modplay.unload();
-  return ended ? null : "onEnd did not fire";
+  if (!ended) return "onEnd did not fire";
+  // export: the test song (about 2 s) + 1 s fade, written as AAC
+  const out = new File(Paths.cache, "selftest.m4a");
+  let progress = 0;
+  const psub = Modplay.addListener("onExportProgress", (e) => (progress = e.percent));
+  const secs = await Modplay.exportM4a(end.uri, out.uri, { fadeSeconds: 1 });
+  psub.remove();
+  if (!(secs > 1 && out.exists && out.size > 4000 && progress === 100)) return `export: ${secs} s, ${out.exists ? out.size : "no"} bytes, ${progress}%`;
+  out.delete();
+  return null;
 }
 
 export default function App() {
@@ -263,6 +273,23 @@ export default function App() {
     setImported(importedSongs());
   }, []);
 
+  // writing a song to an .m4a (one at a time; progress shown over the screen)
+  const [exporting, setExporting] = useState<{ name: string; percent: number } | null>(null);
+  const doExport = useCallback(
+    async (song: Song, title: string) => {
+      if (exporting) return;
+      setExporting({ name: title || song.file, percent: 0 });
+      try {
+        await exportSong(song, title, settings.stereo, (percent) => setExporting((e) => (e ? { ...e, percent } : e)));
+      } catch (e: any) {
+        setError(String(e?.message ?? e));
+      } finally {
+        setExporting(null);
+      }
+    },
+    [exporting, settings.stereo],
+  );
+
   let body;
   if (screen === "settings") {
     body = <SettingsScreen settings={settings} onChange={setSettings} onBack={() => setScreen("library")} />;
@@ -278,6 +305,7 @@ export default function App() {
         onPrev={() => step(-1, !paused)}
         onNext={() => step(1, !paused)}
         onBack={() => setScreen("library")}
+        onExport={() => doExport(current, current.credit?.title ?? info.title.trim())}
         onToggleRepeat={() => setSettings({ ...settings, endAction: settings.endAction === "repeat" ? "next" : "repeat" })}
         onToggleShuffle={() => {
           if (!settings.shuffle) order.current = shuffled(queue.current, current.id);
@@ -309,6 +337,7 @@ export default function App() {
           setPlaylists(playlists.map((pl) => ({ ...pl, songs: pl.songs.filter((id) => id !== s.id) })));
         }}
         onSettings={() => setScreen("settings")}
+        onExport={(s) => doExport(s, s.credit?.title ?? "")}
       />
     );
   }
@@ -318,6 +347,19 @@ export default function App() {
       <StatusBar barStyle={theme.statusBar === "light" ? "light-content" : "dark-content"} />
       <View style={{ flex: 1, backgroundColor: theme.bg }}>
         {body}
+        {exporting && (
+          <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center" }}>
+            <View style={{ minWidth: 220, padding: 20, gap: 10, backgroundColor: theme.panel, borderRadius: theme.radius }}>
+              <Text numberOfLines={1} style={{ color: theme.text, fontSize: 15, fontWeight: "700" }}>{exporting.name}</Text>
+              <Text style={{ color: theme.dim, fontSize: 13 }}>
+                {t("exporting")} … {exporting.percent}%
+              </Text>
+              <View style={{ height: 4, borderRadius: 2, backgroundColor: theme.faint }}>
+                <View style={{ width: `${exporting.percent}%`, height: 4, borderRadius: 2, backgroundColor: theme.acc }} />
+              </View>
+            </View>
+          </View>
+        )}
         {error && (
           <Text onPress={() => setError(null)} style={{ position: "absolute", left: 16, right: 16, bottom: 110, padding: 10, backgroundColor: "#5A1F1F", color: "#FFDADA", fontSize: 12, borderRadius: 8 }}>
             {t("cannotPlay")} — {error}

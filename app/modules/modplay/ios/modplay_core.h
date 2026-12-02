@@ -47,6 +47,18 @@ void mp_set_muted(const MpPlayer *p, uint32_t ch, int32_t muted);
 int32_t mp_is_muted(const MpPlayer *p, uint32_t ch);
 uint32_t mp_num_channels(const MpPlayer *p);
 
+/* ---- export: the song rendered for a sound file (no audio output) ----
+   The song from the beginning to its end, then fade_seconds of it fading out (a song that
+   loops fades into its second time round); cut at max_seconds. mp_export_begin measures the
+   song by rendering it once (a fraction of real time). NULL on failure (mp_last_error). */
+typedef struct MpExport MpExport;
+MpExport *mp_export_begin(const uint8_t *data, size_t len, uint32_t rate, uint32_t stereo_separation, float fade_seconds, float max_seconds);
+/* the frames the export writes in all */
+uint64_t mp_export_frames(const MpExport *e);
+/* the next up to `frames` frames, interleaved stereo float; returns the frames written (0 at the end) */
+uint32_t mp_export_next(MpExport *e, float *out, uint32_t frames);
+void mp_export_free(MpExport *e);
+
 #ifdef __cplusplus
 }
 #endif

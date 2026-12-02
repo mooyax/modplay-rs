@@ -39,7 +39,7 @@ class ModplayException(message: String) : CodedException(message)
 class ModplayModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("Modplay")
-    Events("onEnd", "onRemote")
+    Events("onEnd", "onRemote", "onExportProgress")
 
     OnCreate {
       Engine.onEnd = { sendEvent("onEnd", emptyMap<String, Any>()) }
@@ -85,6 +85,13 @@ class ModplayModule : Module() {
     Function("setMuted") { ch: Int, on: Boolean -> Engine.with<Unit> { Native.setMuted(it, ch, on) }; Unit }
     Function("isMuted") { ch: Int -> Engine.with<Boolean> { Native.isMuted(it, ch) } ?: false }
     Function("setNowPlaying") { n: NowPlaying -> Engine.setNowPlaying(n.title, n.artist) }
+
+    // the song as an .m4a file (runs off the main thread; "onExportProgress" 0..100)
+    AsyncFunction("exportM4a") { src: String, dst: String, stereoSeparation: Int, fadeSeconds: Double, maxSeconds: Double ->
+      Export.m4a(read(src), dst.removePrefix("file://"), stereoSeparation, fadeSeconds.toFloat(), maxSeconds.toFloat()) { pct ->
+        sendEvent("onExportProgress", mapOf("percent" to pct))
+      }
+    }
   }
 
   private fun read(path: String): ByteArray =
@@ -340,4 +347,8 @@ internal object Native {
   @JvmStatic external fun scopes(p: Long, chans: IntArray, out: FloatArray): Int
   @JvmStatic external fun setMuted(p: Long, ch: Int, on: Boolean)
   @JvmStatic external fun isMuted(p: Long, ch: Int): Boolean
+  @JvmStatic external fun exportBegin(data: ByteArray, rate: Int, stereoSeparation: Int, fadeSeconds: Float, maxSeconds: Float): Long
+  @JvmStatic external fun exportFrames(e: Long): Long
+  @JvmStatic external fun exportNext(e: Long, out: FloatArray, frames: Int): Int
+  @JvmStatic external fun exportFree(e: Long)
 }

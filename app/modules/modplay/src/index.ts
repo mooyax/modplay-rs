@@ -146,7 +146,25 @@ export function setNowPlaying(info: { title: string; artist?: string }): void {
  * resumed playback (a call, headphones unplugged). "play" and "pause" are already done;
  * "next" and "previous" are up to the app.
  */
+export type ExportOptions = {
+  /** stereo separation for MODs, 0..100 % (default 20) */
+  stereoSeparation?: number;
+  /** fade-out after the song's end, seconds (default 8): a looping song fades into its second time round */
+  fadeSeconds?: number;
+  /** cut a longer song here, seconds (default 1800) */
+  maxSeconds?: number;
+};
+
+/**
+ * Writes a song (file URI or path) to `dst` as AAC in an .m4a file, without touching the song
+ * playing. Progress comes as "onExportProgress" ({ percent }). Resolves to the seconds written.
+ */
+export function exportM4a(src: string, dst: string, options: ExportOptions = {}): Promise<number> {
+  return N.exportM4a(src, dst, options.stereoSeparation ?? 20, options.fadeSeconds ?? 8, options.maxSeconds ?? 1800);
+}
+
 export function addListener(event: "onEnd", listener: () => void): Subscription;
+export function addListener(event: "onExportProgress", listener: (e: { percent: number }) => void): Subscription;
 export function addListener(event: "onRemote", listener: (e: { command: RemoteCommand }) => void): Subscription;
 export function addListener(event: string, listener: (e: any) => void): Subscription {
   return N.addListener(event, listener);

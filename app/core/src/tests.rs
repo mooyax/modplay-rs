@@ -146,3 +146,47 @@ fn scopes() {
         unsafe { mp_free(p) };
     }
 }
+
+#[test]
+fn export_renders_the_song_then_fades_out() {
+    for data in [&include_bytes!("../testdata/loop-end.mod")[..], &include_bytes!("../testdata/loop-end.xm")[..], &include_bytes!("../testdata/loop-end.it")[..]] {
+        // the song's length, as the player sees it
+        let p = load(data);
+        unsafe { mp_set_loop(p, 0) };
+        let secs = play_to_end(p, 600.0);
+        unsafe { mp_free(p) };
+
+        let e = unsafe { mp_export_begin(data.as_ptr(), data.len(), RATE, 20, 2.0, 600.0) };
+        assert!(!e.is_null());
+        let total = unsafe { mp_export_frames(e) };
+        let song = total - 2 * RATE as u64;
+        assert!((song as f32 / RATE as f32 - secs).abs() < 0.1, "song {} s, played {} s", song as f32 / RATE as f32, secs);
+        let mut buf = vec![0f32; 4096 * 2];
+        let (mut got, mut peak, mut tail_peak) = (0u64, 0f32, 0f32);
+        loop {
+            let n = unsafe { mp_export_next(e, buf.as_mut_ptr(), 4096) } as u64;
+            if n == 0 {
+                break;
+            }
+            for (i, f) in buf[..n as usize * 2].chunks_exact(2).enumerate() {
+                let a = f[0].abs().max(f[1].abs());
+                assert!(a <= 1.0);
+                peak = peak.max(a);
+                if got + i as u64 >= total - RATE as u64 / 10 {
+                    tail_peak = tail_peak.max(a);
+                }
+            }
+            got += n;
+        }
+        unsafe { mp_export_free(e) };
+        assert_eq!(got, total);
+        assert!(peak > 0.01, "silent");
+        assert!(tail_peak <= peak * 0.06, "no fade: tail {tail_peak} peak {peak}");
+    }
+
+    // a song cut at max_seconds
+    let data = &include_bytes!("../testdata/loop-end.mod")[..];
+    let e = unsafe { mp_export_begin(data.as_ptr(), data.len(), RATE, 20, 1.0, 1.0) };
+    assert!(unsafe { mp_export_frames(e) } <= 2 * RATE as u64 + 1024);
+    unsafe { mp_export_free(e) };
+}

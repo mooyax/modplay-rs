@@ -62,3 +62,23 @@ JNIEXPORT jint JNICALL FN(scopes)(JNIEnv *env, jclass c, jlong p, jintArray chan
 }
 JNIEXPORT void JNICALL FN(setMuted)(JNIEnv *env, jclass c, jlong p, jint ch, jboolean on) { (void)env; (void)c; mp_set_muted(P(p), (uint32_t)ch, on ? 1 : 0); }
 JNIEXPORT jboolean JNICALL FN(isMuted)(JNIEnv *env, jclass c, jlong p, jint ch) { (void)env; (void)c; return mp_is_muted(P(p), (uint32_t)ch) != 0; }
+
+/* export (Export.kt) */
+#define X(x) ((MpExport *)(intptr_t)(x))
+JNIEXPORT jlong JNICALL FN(exportBegin)(JNIEnv *env, jclass c, jbyteArray data, jint rate, jint sep, jfloat fade, jfloat maxs) {
+  (void)c;
+  jsize n = (*env)->GetArrayLength(env, data);
+  jbyte *b = (*env)->GetByteArrayElements(env, data, NULL);
+  MpExport *e = mp_export_begin((const uint8_t *)b, (size_t)n, (uint32_t)rate, (uint32_t)sep, fade, maxs);
+  (*env)->ReleaseByteArrayElements(env, data, b, JNI_ABORT);
+  return (jlong)(intptr_t)e;
+}
+JNIEXPORT jlong JNICALL FN(exportFrames)(JNIEnv *env, jclass c, jlong e) { (void)env; (void)c; return (jlong)mp_export_frames(X(e)); }
+JNIEXPORT jint JNICALL FN(exportNext)(JNIEnv *env, jclass c, jlong e, jfloatArray out, jint frames) {
+  (void)c;
+  jfloat *o = (*env)->GetFloatArrayElements(env, out, NULL);
+  uint32_t n = mp_export_next(X(e), o, (uint32_t)frames);
+  (*env)->ReleaseFloatArrayElements(env, out, o, 0);
+  return (jint)n;
+}
+JNIEXPORT void JNICALL FN(exportFree)(JNIEnv *env, jclass c, jlong e) { (void)env; (void)c; mp_export_free(X(e)); }

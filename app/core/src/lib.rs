@@ -348,5 +348,94 @@ pub unsafe extern "C" fn mp_num_channels(p: *const MpPlayer) -> u32 {
     state(p).map(|s| s.p.num_channels() as u32).unwrap_or(0)
 }
 
+// ---- export (the song as a sound file) ----
+
+/// A song rendered once from the beginning for writing to a file (no audio output): the song
+/// to its end (measured first, with the loop off), then `fade` more frames of it fading out.
+/// A song that loops back to an earlier position fades out into its second time round; a
+/// song that just stops fades out what is left of its last notes.
+pub struct MpExport {
+    p: Box<dyn Player>,
+    /// frames before the end of the song
+    song: u64,
+    fade: u64,
+    done: u64,
+}
+
+/// Starts exporting a song at `rate` Hz: `fade_seconds` of fade-out after its end; a song
+/// longer than `max_seconds` is cut there (and faded). NULL on failure (mp_last_error).
+/// Measuring the song renders it once, so this takes a moment (a fraction of real time).
+#[no_mangle]
+pub unsafe extern "C" fn mp_export_begin(data: *const u8, len: usize, rate: u32, stereo_separation: u32, fade_seconds: f32, max_seconds: f32) -> *mut MpExport {
+    if data.is_null() || len == 0 {
+        set_error("no data");
+        return std::ptr::null_mut();
+    }
+    let bytes = std::slice::from_raw_parts(data, len);
+    let rate = if rate == 0 { 48000 } else { rate };
+    let sep = stereo_separation.min(100) as u8;
+    let load = || player::load_any(bytes, rate, sep);
+    let (mut a, b) = match (load(), load()) {
+        (Ok(a), Ok(b)) => (a, b),
+        (Err(e), _) | (_, Err(e)) => {
+            set_error(&e);
+            return std::ptr::null_mut();
+        }
+    };
+    let max = (max_seconds.max(1.0) * rate as f32) as u64;
+    a.play_from(0);
+    a.set_stop_at_end(true);
+    let mut buf = vec![0f32; 1024 * 2];
+    let mut song = 0u64;
+    while song < max {
+        a.render_f32(&mut buf);
+        song += 1024;
+        if a.ended() {
+            break;
+        }
+    }
+    let mut b = b;
+    b.play_from(0);
+    Box::into_raw(Box::new(MpExport { p: b, song: song.min(max), fade: (fade_seconds.max(0.0) * rate as f32) as u64, done: 0 }))
+}
+
+/// The frames the export writes in all (song + fade-out).
+#[no_mangle]
+pub unsafe extern "C" fn mp_export_frames(e: *const MpExport) -> u64 {
+    if e.is_null() { 0 } else { (*e).song + (*e).fade }
+}
+
+/// The next up to `frames` frames of interleaved stereo float (-1..1) into `out`; returns the
+/// frames written (0 at the end).
+#[no_mangle]
+pub unsafe extern "C" fn mp_export_next(e: *mut MpExport, out: *mut f32, frames: u32) -> u32 {
+    if e.is_null() || out.is_null() {
+        return 0;
+    }
+    let e = &mut *e;
+    let left = (e.song + e.fade).saturating_sub(e.done);
+    let n = (frames as u64).min(left) as usize;
+    if n == 0 {
+        return 0;
+    }
+    let out = std::slice::from_raw_parts_mut(out, n * 2);
+    e.p.render_f32(out);
+    for (i, f) in out.chunks_exact_mut(2).enumerate() {
+        let pos = e.done + i as u64;
+        let g = if pos < e.song { 1.0 } else { 1.0 - (pos - e.song) as f32 / e.fade.max(1) as f32 };
+        f[0] = (f[0] * g).clamp(-1.0, 1.0);
+        f[1] = (f[1] * g).clamp(-1.0, 1.0);
+    }
+    e.done += n as u64;
+    n as u32
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mp_export_free(e: *mut MpExport) {
+    if !e.is_null() {
+        drop(Box::from_raw(e));
+    }
+}
+
 #[cfg(test)]
 mod tests;

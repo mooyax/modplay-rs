@@ -31,6 +31,7 @@ type Props = {
   onPause: () => void;
   onImport: () => void;
   onRemove: (s: Song) => void;
+  onExport: (s: Song) => void;
   onSettings: () => void;
   onPlaylists: (p: Playlist[]) => void;
 };
@@ -153,6 +154,13 @@ export default function LibraryScreen(p: Props) {
               }}
             />
           )}
+          <SheetButton
+            label={t("exportM4a")}
+            onPress={() => {
+              p.onExport(menu);
+              setMenu(null);
+            }}
+          />
           {!menu.bundled && (
             <SheetButton
               danger
