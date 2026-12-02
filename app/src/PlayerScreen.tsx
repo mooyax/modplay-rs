@@ -1,10 +1,10 @@
 // The playback screen: the song, the channel meters, the pattern being played (three levels
 // of detail) and the transport.
 //
-// Many channels: the strip at the top shows a meter for every channel, with a frame around
-// the channels the pattern view shows (drag it to move); the pattern view shows
+// The strip at the top shows a meter for every channel (any format, any channel count), with
+// a frame around the channels the pattern view shows (drag it to move); the pattern view shows
 //   detail   note, instrument, effect      4–5 channels on a phone held upright, with each
-//            channel's waveform (in the meters for 4 channels, over the columns for more)
+//            channel's waveform over its column
 //   notes    the note only                 12–14 channels
 //   overview a coloured mark per note (colour = instrument), every channel at once
 // Channels the song never plays are left out (setting). Tapping a channel opens a sheet:
@@ -113,7 +113,7 @@ export default function PlayerScreen(p: Props) {
   const cols = view === "overview" ? chans.length : Math.max(1, Math.min(chans.length, Math.floor(patW / colW)));
   const start = Math.max(0, Math.min(winStart, chans.length - cols));
   const shown = view === "overview" ? chans : chans.slice(start, start + cols);
-  const scopeRow = view === "detail" && chans.length > 4;
+  const scopeRow = view === "detail";
   const nRows = Math.max(5, Math.floor((patH - 28 - (scopeRow ? 34 : 0)) / (view === "overview" ? 12 : LINE)));
   const shownRef = useRef(shown);
   shownRef.current = shown;
@@ -188,7 +188,6 @@ export default function PlayerScreen(p: Props) {
     [chans.length, cols],
   );
 
-  const meterW = useRef(60);
   const insColor = (n: number) => (n > 0 ? INSTRUMENT_COLORS[(n - 1) % INSTRUMENT_COLORS.length] : theme.faint);
 
   // ---------- pieces ----------
@@ -205,30 +204,6 @@ export default function PlayerScreen(p: Props) {
         </Text>
       </View>
       <IconButton name="info" label={t("songInfo")} onPress={() => setShowInfo(true)} />
-    </View>
-  );
-
-  const bigMeters = (
-    <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingBottom: 8 }}>
-      {chans.map((ch) => (
-        <Pressable
-          key={ch}
-          accessibilityRole="button"
-          accessibilityLabel={`${t("channel")} ${ch + 1}`}
-          onPress={() => setSheet(ch)}
-          onLayout={(e) => (meterW.current = e.nativeEvent.layout.width - 14)}
-          style={{ flex: 1, height: view === "detail" ? 76 : 48, borderRadius: theme.radius ? 10 : 0, backgroundColor: view === "detail" ? theme.patBg : theme.panel, ...frame(theme, view === "detail" ? "recessed" : "raised"), padding: 7, justifyContent: "space-between", opacity: muted[ch] ? 0.4 : 1 }}
-        >
-          <Text style={{ color: theme.dim, fontSize: 10, fontFamily: MONO }}>CH{ch + 1}</Text>
-          {view === "detail" ? (
-            <Scope points={scopes[ch]} width={Math.max(20, meterW.current)} height={46} color={theme.acc} base={theme.faint} />
-          ) : (
-            <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.faint }}>
-              <View style={{ width: `${Math.round((vu[ch] ?? 0) * 100)}%`, height: 6, borderRadius: 3, backgroundColor: theme.acc }} />
-            </View>
-          )}
-        </Pressable>
-      ))}
     </View>
   );
 
@@ -480,7 +455,7 @@ export default function PlayerScreen(p: Props) {
           <View style={{ flex: 1 }} />
           {chips}
         </View>
-        {chans.length > 4 && strip}
+        {strip}
         <View style={{ flex: 1, flexDirection: "row", gap: 10 }}>
           {patternBox}
           {sideTransport}
@@ -494,7 +469,7 @@ export default function PlayerScreen(p: Props) {
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg, paddingTop: 44 }}>
       {header}
-      {chans.length > 4 ? strip : bigMeters}
+      {strip}
       {chips}
       {patternBox}
       {transport}
