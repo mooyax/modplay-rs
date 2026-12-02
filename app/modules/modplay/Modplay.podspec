@@ -20,6 +20,8 @@ Pod::Spec.new do |s|
   s.preserve_paths = 'ios/ModplayCore.xcframework'
   s.vendored_frameworks = 'ios/ModplayCore.xcframework'
   s.frameworks = 'AVFoundation', 'MediaPlayer'
+  # the picture on the lock screen / in Control Center (the app icon's feather)
+  s.resource_bundles = { 'ModplayArtwork' => ['ios/Artwork/*.png'] }
 
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',

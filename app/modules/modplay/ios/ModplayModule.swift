@@ -4,7 +4,7 @@
 // A music player, so:
 // - the audio session is "playback" (plays with the silent switch on, and in the background
 //   when the app has UIBackgroundModes "audio"); other apps' sound stops
-// - the lock screen / Control Center show the song (MPNowPlayingInfoCenter) and their
+// - the lock screen / Control Center show the song and the feather picture (MPNowPlayingInfoCenter) and their
 //   buttons work (MPRemoteCommandCenter): play / pause here, next / previous go to the app
 //   as "onRemote" events
 // - a phone call or Siri pauses it (and it resumes when iOS says so); unplugging headphones
@@ -43,6 +43,18 @@ final class MPEngine {
   private var endedFlag = false
   private var timer: Timer?
   private var nowPlaying = MPNowPlaying()
+  /// the picture for the lock screen / Control Center: the app icon's feather (tracker songs
+  /// have no cover art). It is in ModplayArtwork.bundle (the podspec's resource bundle).
+  private lazy var artwork: MPMediaItemArtwork? = {
+    for b in [Bundle.main, Bundle(for: MPEngine.self)] {
+      if let url = b.url(forResource: "ModplayArtwork", withExtension: "bundle"),
+         let rb = Bundle(url: url),
+         let image = UIImage(named: "artwork", in: rb, compatibleWith: nil) {
+        return MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+      }
+    }
+    return nil
+  }()
   /// paused by an interruption (resume when it ends, if iOS says so)
   private var interruptedWhilePlaying = false
 
@@ -191,12 +203,14 @@ final class MPEngine {
         return
       }
       let seconds = self.statusSeconds()
-      MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+      var info: [String: Any] = [
         MPMediaItemPropertyTitle: self.nowPlaying.title,
         MPMediaItemPropertyArtist: self.nowPlaying.artist,
         MPNowPlayingInfoPropertyElapsedPlaybackTime: seconds,
         MPNowPlayingInfoPropertyPlaybackRate: self.paused ? 0.0 : 1.0,
       ]
+      if let art = self.artwork { info[MPMediaItemPropertyArtwork] = art }
+      MPNowPlayingInfoCenter.default().nowPlayingInfo = info
       MPNowPlayingInfoCenter.default().playbackState = self.paused ? .paused : .playing
     }
     if Thread.isMainThread { run() } else { DispatchQueue.main.async(execute: run) }

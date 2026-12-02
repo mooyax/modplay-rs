@@ -12,6 +12,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaSession
@@ -87,11 +89,16 @@ class PlaybackService : Service() {
     if (Engine.paused) stopSelf()
   }
 
+  /// the picture for the notification and the lock screen: the app icon's feather (tracker
+  /// songs have no cover art)
+  private val artwork: Bitmap? by lazy { BitmapFactory.decodeResource(resources, R.drawable.modplay_artwork) }
+
   private fun update() {
     val playing = !Engine.paused
     session.setMetadata(MediaMetadata.Builder()
       .putString(MediaMetadata.METADATA_KEY_TITLE, Engine.title)
       .putString(MediaMetadata.METADATA_KEY_ARTIST, Engine.artist)
+      .apply { artwork?.let { putBitmap(MediaMetadata.METADATA_KEY_ART, it) } }
       .build())
     session.setPlaybackState(PlaybackState.Builder()
       .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
@@ -127,6 +134,7 @@ class PlaybackService : Service() {
     return b.setSmallIcon(if (playing) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause)
       .setContentTitle(Engine.title.ifEmpty { applicationInfo.loadLabel(packageManager).toString() })
       .setContentText(Engine.artist)
+      .apply { artwork?.let { setLargeIcon(it) } }
       .setContentIntent(open)
       .setOngoing(playing)
       .setVisibility(Notification.VISIBILITY_PUBLIC)
