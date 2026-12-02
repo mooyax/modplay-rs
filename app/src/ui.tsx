@@ -1,5 +1,6 @@
 // Small shared pieces: icons drawn with views (no icon font), buttons, chips.
 import { createContext, useContext, useState, type ReactNode } from "react";
+import Svg, { Path, Text as SvgText } from "react-native-svg";
 import { Modal, Pressable, StyleSheet, Text, TextInput, View, type ViewStyle } from "react-native";
 import { frame, type Theme } from "./theme";
 import type { T } from "./i18n";
@@ -7,7 +8,7 @@ import type { T } from "./i18n";
 export const Ctx = createContext<{ theme: Theme; t: T }>(null as any);
 export const useApp = () => useContext(Ctx);
 
-type IconName = "play" | "pause" | "prev" | "next" | "plus" | "back" | "sliders" | "info" | "repeat";
+type IconName = "play" | "pause" | "prev" | "next" | "plus" | "back" | "sliders" | "info" | "repeat" | "repeatOne";
 
 export function Icon({ name, size = 20, color }: { name: IconName; size?: number; color: string }) {
   const s = size;
@@ -96,10 +97,17 @@ export function Icon({ name, size = 20, color }: { name: IconName; size?: number
       );
       break;
     case "repeat":
+    case "repeatOne":
+      // two arrows chasing each other round a loop; "repeatOne" has a 1 in the middle
       body = (
-        <View style={{ width: s * 0.8, height: s * 0.55, borderWidth: 2, borderColor: color, borderRadius: s * 0.15, alignItems: "flex-end", justifyContent: "flex-start" }}>
-          <View style={{ marginTop: -s * 0.18, marginRight: -s * 0.05 }}>{tri("right", s * 0.3)}</View>
-        </View>
+        <Svg width={s} height={s} viewBox="0 0 24 24">
+          <Path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z" fill={color} />
+          {name === "repeatOne" && (
+            <SvgText x={12} y={15.2} fontSize={8.5} fontWeight="700" fill={color} textAnchor="middle">
+              1
+            </SvgText>
+          )}
+        </Svg>
       );
       break;
   }

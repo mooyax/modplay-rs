@@ -14,7 +14,7 @@ import { AppState, Modal, PanResponder, Pressable, ScrollView, Text, View, useWi
 import Svg, { Line, Polyline } from "react-native-svg";
 import * as Modplay from "../modules/modplay/src";
 import { INSTRUMENT_COLORS, MONO, frame } from "./theme";
-import { Chip, IconButton, Panel, useApp } from "./ui";
+import { Chip, Icon, IconButton, Panel, useApp } from "./ui";
 import type { Settings, Song, View as ViewKind } from "./store";
 
 const LINE = 20;
@@ -377,7 +377,7 @@ export default function PlayerScreen(p: Props) {
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 22 }}>
         <Pressable accessibilityRole="button" accessibilityLabel={t("repeat")} accessibilityState={{ selected: repeatOn }} onPress={p.onToggleRepeat} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ color: repeatOn ? theme.acc : theme.dim, fontSize: 12, fontWeight: "700", fontFamily: MONO }}>{repeatOn ? "1×∞" : "1×"}</Text>
+          <Icon name={repeatOn ? "repeatOne" : "repeat"} size={26} color={repeatOn ? theme.acc : theme.dim} />
         </Pressable>
         <IconButton name="prev" label={t("previous")} onPress={p.onPrev} size={52} />
         {p.paused ? <IconButton name="play" label={t("play")} onPress={p.onPlay} size={68} primary /> : <IconButton name="pause" label={t("pause")} onPress={p.onPause} size={68} primary />}
