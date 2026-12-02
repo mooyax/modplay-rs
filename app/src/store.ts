@@ -41,6 +41,8 @@ export function loadSettings(): Settings {
       const s: Settings = { ...DEFAULT_SETTINGS, ...JSON.parse(f.textSync()) };
       // "auto" (by the song's channel count) is gone: songs open in the view chosen
       if (!["detail", "notes", "overview"].includes(s.firstView)) s.firstView = "detail";
+      // the DOS theme became MUI
+      if ((s.theme as string) === "dos") s.theme = "mui";
       return s;
     }
   } catch {}

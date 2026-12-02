@@ -2,7 +2,7 @@
 // licenses, credits for the included songs).
 import { useState, type ReactNode } from "react";
 import { Linking, Pressable, ScrollView, Switch, Text, View } from "react-native";
-import { THEMES, MONO, type ThemeName } from "./theme";
+import { THEMES, MONO, frame, type ThemeName } from "./theme";
 import { IconButton, Panel, Segmented, useApp } from "./ui";
 import { BUNDLED } from "./songs";
 import { LICENSE } from "./license";
@@ -41,7 +41,7 @@ export default function SettingsScreen({ settings, onChange, onBack }: Props) {
   const themeNames: { v: ThemeName; k: Key }[] = [
     { v: "dark", k: "themeDark" },
     { v: "amiga", k: "themeAmiga" },
-    { v: "dos", k: "themeDos" },
+    { v: "mui", k: "themeMui" },
     { v: "light", k: "themeLight" },
   ];
 
@@ -75,7 +75,7 @@ export default function SettingsScreen({ settings, onChange, onBack }: Props) {
                 onPress={() => set("theme", v)}
                 style={{ flex: 1, padding: 5, gap: 6, borderRadius: theme.radius, borderWidth: 2, borderColor: on ? theme.acc : "transparent" }}
               >
-                <View style={{ height: 70, borderRadius: th.radius ? 8 : 0, backgroundColor: th.bg, padding: 8, gap: 5, borderWidth: th.border, borderColor: th.borderColor }}>
+                <View style={{ height: 70, borderRadius: th.radius ? 8 : 0, backgroundColor: th.bg, padding: 8, gap: 5, ...frame(th) }}>
                   {[0.6, 0.85, 0.45, 0.7].map((w, i) => (
                     <View key={i} style={{ height: 5, width: `${w * 100}%`, borderRadius: th.radius ? 2 : 0, backgroundColor: i % 2 ? th.acc : th.note, opacity: i > 1 ? 0.6 : 1 }} />
                   ))}

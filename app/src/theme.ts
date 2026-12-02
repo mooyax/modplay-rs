@@ -1,7 +1,7 @@
 // Themes: colours, corner rounding and borders. The pattern text is monospace in all.
 import { Platform } from "react-native";
 
-export type ThemeName = "dark" | "amiga" | "dos" | "light";
+export type ThemeName = "dark" | "amiga" | "mui" | "light";
 
 export type Theme = {
   name: ThemeName;
@@ -24,6 +24,8 @@ export type Theme = {
   radius: number;
   border: number;
   borderColor: string;
+  /** 3D frames (light top-left, dark bottom-right) in place of flat borders */
+  bevel?: { light: string; dark: string };
   statusBar: "light" | "dark";
 };
 
@@ -38,10 +40,11 @@ export const THEMES: Record<ThemeName, Theme> = {
     acc: "#FF8800", note: "#FFFFFF", onAcc: "#000000", patBg: "#000000", rowNow: "#0055AA", rowBeat: "#0A0A1A", chipOn: "#003F80",
     radius: 0, border: 2, borderColor: "#FFFFFF", statusBar: "light",
   },
-  dos: {
-    name: "dos", bg: "#000080", panel: "#0000A8", panel2: "#00006E", text: "#FFFFFF", dim: "#C0C0C0", faint: "#4040C0",
-    acc: "#FFFF55", note: "#55FFFF", onAcc: "#000080", patBg: "#000040", rowNow: "#008080", rowBeat: "#00005A", chipOn: "#0000A8",
-    radius: 0, border: 1, borderColor: "#AAAAAA", statusBar: "light",
+  // Amiga's MUI look: grey panels with 3D bevelled frames, black text, blue selection
+  mui: {
+    name: "mui", bg: "#A8A8A8", panel: "#B8B8B8", panel2: "#9C9C9C", text: "#000000", dim: "#262626", faint: "#7A7A7A",
+    acc: "#3B5BA5", note: "#000000", onAcc: "#FFFFFF", patBg: "#CFCFCF", rowNow: "#8CA3D6", rowBeat: "#C2C2C2", chipOn: "#8CA3D6",
+    radius: 0, border: 2, borderColor: "#505050", bevel: { light: "#EEEEEE", dark: "#4A4A4A" }, statusBar: "dark",
   },
   light: {
     name: "light", bg: "#F4F1EA", panel: "#FFFFFF", panel2: "#ECE7DC", text: "#1F2328", dim: "#5A656D", faint: "#C9C2B4",
@@ -54,3 +57,10 @@ export const THEMES: Record<ThemeName, Theme> = {
 export const INSTRUMENT_COLORS = ["#5FD3B5", "#F2B36B", "#8FB8FF", "#E58FB5", "#C9E27A", "#B49BFF", "#F07B6B", "#7FD4F0"];
 
 export const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
+
+/** a frame's border: raised (buttons, panels) or recessed (lists, the pattern) */
+export function frame(t: Theme, kind: "raised" | "recessed" = "raised") {
+  if (!t.bevel) return { borderWidth: t.border, borderColor: t.borderColor };
+  const [a, b] = kind === "raised" ? [t.bevel.light, t.bevel.dark] : [t.bevel.dark, t.bevel.light];
+  return { borderWidth: t.border, borderTopColor: a, borderLeftColor: a, borderBottomColor: b, borderRightColor: b };
+}

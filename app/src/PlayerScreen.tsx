@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Modal, PanResponder, Pressable, ScrollView, Text, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import Svg, { Line, Polyline } from "react-native-svg";
 import * as Modplay from "../modules/modplay/src";
-import { INSTRUMENT_COLORS, MONO } from "./theme";
+import { INSTRUMENT_COLORS, MONO, frame } from "./theme";
 import { Chip, IconButton, Panel, useApp } from "./ui";
 import type { Settings, Song, View as ViewKind } from "./store";
 
@@ -217,7 +217,7 @@ export default function PlayerScreen(p: Props) {
           accessibilityLabel={`${t("channel")} ${ch + 1}`}
           onPress={() => setSheet(ch)}
           onLayout={(e) => (meterW.current = e.nativeEvent.layout.width - 14)}
-          style={{ flex: 1, height: view === "detail" ? 76 : 48, borderRadius: theme.radius ? 10 : 0, backgroundColor: view === "detail" ? theme.patBg : theme.panel, borderWidth: theme.border, borderColor: theme.borderColor, padding: 7, justifyContent: "space-between", opacity: muted[ch] ? 0.4 : 1 }}
+          style={{ flex: 1, height: view === "detail" ? 76 : 48, borderRadius: theme.radius ? 10 : 0, backgroundColor: view === "detail" ? theme.patBg : theme.panel, ...frame(theme, view === "detail" ? "recessed" : "raised"), padding: 7, justifyContent: "space-between", opacity: muted[ch] ? 0.4 : 1 }}
         >
           <Text style={{ color: theme.dim, fontSize: 10, fontFamily: MONO }}>CH{ch + 1}</Text>
           {view === "detail" ? (
@@ -244,7 +244,7 @@ export default function PlayerScreen(p: Props) {
       <View
         {...pan.panHandlers}
         onLayout={(e: LayoutChangeEvent) => (stripW.current = e.nativeEvent.layout.width)}
-        style={{ flexDirection: "row", gap: 2, padding: 4, height: 40, borderRadius: theme.radius ? 8 : 0, backgroundColor: theme.panel, borderWidth: theme.border, borderColor: theme.borderColor }}
+        style={{ flexDirection: "row", gap: 2, padding: 4, height: 40, borderRadius: theme.radius ? 8 : 0, backgroundColor: theme.panel, ...frame(theme, "recessed") }}
       >
         {chans.map((ch, i) => {
           const inWin = view === "overview" || (i >= start && i < start + cols);
@@ -357,7 +357,7 @@ export default function PlayerScreen(p: Props) {
   const patternBox = (
     <View
       onLayout={(e) => setPatH(e.nativeEvent.layout.height)}
-      style={{ flex: 1, minHeight: 0, marginHorizontal: landscape ? 0 : 12, borderRadius: theme.radius, backgroundColor: theme.patBg, borderWidth: theme.border, borderColor: theme.borderColor, paddingVertical: 6, overflow: "hidden" }}
+      style={{ flex: 1, minHeight: 0, marginHorizontal: landscape ? 0 : 12, borderRadius: theme.radius, backgroundColor: theme.patBg, ...frame(theme, "recessed"), paddingVertical: 6, overflow: "hidden" }}
     >
       {view === "overview" ? overview : textView}
     </View>
@@ -400,7 +400,7 @@ export default function PlayerScreen(p: Props) {
   const sheetView = sheet !== null && (
     <Modal transparent animationType="slide" visible onRequestClose={() => setSheet(null)}>
       <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.45)" }} onPress={() => setSheet(null)} accessibilityLabel={t("close")} />
-      <View style={{ backgroundColor: theme.panel, borderTopLeftRadius: theme.radius * 1.6, borderTopRightRadius: theme.radius * 1.6, borderWidth: theme.border, borderColor: theme.borderColor, padding: 20, paddingBottom: 36, gap: 14 }}>
+      <View style={{ backgroundColor: theme.panel, borderTopLeftRadius: theme.radius * 1.6, borderTopRightRadius: theme.radius * 1.6, ...frame(theme), padding: 20, paddingBottom: 36, gap: 14 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}>
           <Text style={{ color: theme.text, fontSize: 20, fontWeight: "700" }}>
             {t("channel")} {sheet + 1}
@@ -442,7 +442,7 @@ export default function PlayerScreen(p: Props) {
   const infoView = showInfo && (
     <Modal transparent animationType="slide" visible onRequestClose={() => setShowInfo(false)}>
       <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.45)" }} onPress={() => setShowInfo(false)} accessibilityLabel={t("close")} />
-      <View style={{ maxHeight: height * 0.7, backgroundColor: theme.panel, borderTopLeftRadius: theme.radius * 1.6, borderTopRightRadius: theme.radius * 1.6, borderWidth: theme.border, borderColor: theme.borderColor, padding: 20, paddingBottom: 36, gap: 10 }}>
+      <View style={{ maxHeight: height * 0.7, backgroundColor: theme.panel, borderTopLeftRadius: theme.radius * 1.6, borderTopRightRadius: theme.radius * 1.6, ...frame(theme), padding: 20, paddingBottom: 36, gap: 10 }}>
         <Text style={{ color: theme.text, fontSize: 18, fontWeight: "700" }}>{info.title.trim() || p.song.file}</Text>
         <Text style={{ color: theme.dim, fontSize: 12 }}>
           {[p.song.file, displayFormat(info), info.timing, `${info.channels} ch`, `${Math.round(info.fileSize / 1024)} KB`].join(" · ")}

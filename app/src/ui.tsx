@@ -1,7 +1,7 @@
 // Small shared pieces: icons drawn with views (no icon font), buttons, chips.
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Modal, Pressable, StyleSheet, Text, TextInput, View, type ViewStyle } from "react-native";
-import type { Theme } from "./theme";
+import { frame, type Theme } from "./theme";
 import type { T } from "./i18n";
 
 export const Ctx = createContext<{ theme: Theme; t: T }>(null as any);
@@ -137,8 +137,7 @@ export function IconButton({
         height: size,
         borderRadius: theme.radius ? size / 2 : 0,
         backgroundColor: bg,
-        borderWidth: dim || primary ? 0 : theme.border,
-        borderColor: theme.borderColor,
+        ...(dim || (primary && !theme.bevel) ? { borderWidth: 0 } : frame(theme, pressed ? "recessed" : "raised")),
         alignItems: "center",
         justifyContent: "center",
         opacity: disabled ? 0.35 : pressed ? 0.7 : 1,
@@ -162,9 +161,8 @@ export function Chip({ label, on, onPress, onLongPress, disabled }: { label: str
         height: 32,
         paddingHorizontal: 12,
         borderRadius: theme.radius ? 16 : 0,
-        borderWidth: 1,
-        borderColor: on ? theme.acc : theme.faint,
-        backgroundColor: on ? theme.chipOn : "transparent",
+        ...(theme.bevel ? frame(theme, on ? "recessed" : "raised") : { borderWidth: 1, borderColor: on ? theme.acc : theme.faint }),
+        backgroundColor: on ? theme.chipOn : theme.bevel ? theme.panel : "transparent",
         justifyContent: "center",
         opacity: disabled ? 0.35 : 1,
       }}
@@ -198,7 +196,7 @@ export function Segmented<V extends string | number>({ options, value, onChange 
 
 export function Panel({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   const { theme } = useApp();
-  return <View style={[{ backgroundColor: theme.panel, borderRadius: theme.radius + 2, borderWidth: theme.border, borderColor: theme.borderColor }, style]}>{children}</View>;
+  return <View style={[{ backgroundColor: theme.panel, borderRadius: theme.radius + 2, ...frame(theme) }, style]}>{children}</View>;
 }
 
 export const styles = StyleSheet.create({
@@ -211,7 +209,7 @@ export function Sheet({ title, children, onClose }: { title?: string; children: 
   return (
     <Modal transparent animationType="slide" visible onRequestClose={onClose}>
       <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.45)" }} onPress={onClose} accessibilityLabel={t("close")} />
-      <View style={{ backgroundColor: theme.panel, borderTopLeftRadius: theme.radius * 1.6, borderTopRightRadius: theme.radius * 1.6, borderWidth: theme.border, borderColor: theme.borderColor, padding: 18, paddingBottom: 34, gap: 8 }}>
+      <View style={{ backgroundColor: theme.panel, borderTopLeftRadius: theme.radius * 1.6, borderTopRightRadius: theme.radius * 1.6, ...frame(theme), padding: 18, paddingBottom: 34, gap: 8 }}>
         {title ? (
           <Text numberOfLines={1} style={{ color: theme.text, fontSize: 17, fontWeight: "700", marginBottom: 4 }}>
             {title}

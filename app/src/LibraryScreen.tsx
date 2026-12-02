@@ -4,7 +4,7 @@
 // imported song. Long-press a playlist: rename or delete it.
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { MONO } from "./theme";
+import { MONO, frame } from "./theme";
 import { Chip, IconButton, NameInput, Sheet, SheetButton, useApp } from "./ui";
 import type { Playlist, Song } from "./store";
 
@@ -121,7 +121,7 @@ export default function LibraryScreen(p: Props) {
         <Pressable
           accessibilityRole="button"
           onPress={p.onShowPlayer}
-          style={{ marginHorizontal: 12, marginBottom: 26, padding: 10, borderRadius: theme.radius + 2, backgroundColor: theme.panel, borderWidth: theme.border, borderColor: theme.borderColor, flexDirection: "row", alignItems: "center", gap: 12 }}
+          style={{ marginHorizontal: 12, marginBottom: 26, padding: 10, borderRadius: theme.radius + 2, backgroundColor: theme.panel, ...frame(theme), flexDirection: "row", alignItems: "center", gap: 12 }}
         >
           <View style={{ flex: 1, minWidth: 0, paddingLeft: 4 }}>
             <Text numberOfLines={1} style={{ color: theme.text, fontSize: 14, fontWeight: "600" }}>
