@@ -6,6 +6,7 @@
     "orientation": "default",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#101418",
+    "icon": "./assets/icon.png",
     "ios": {
       "bundleIdentifier": "com.mooyax.featherplay",
       "infoPlist": {
@@ -100,6 +101,10 @@
       }
     },
     "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#071B3C"
+      },
       "package": "com.mooyax.featherplay",
       "intentFilters": [
         {
