@@ -39,6 +39,11 @@ final class MPEngine {
   private var gain: Float = 0
   private var targetGain: Float = 0
   private static let rampSeconds = 0.015
+  /// silence before a song starts (a new song, or playing after the output was stopped): the
+  /// output path (and Bluetooth earphones) can swallow the first moment of sound, which would
+  /// cut the song's first notes. The song does not move during it. Audio thread, under `lock`.
+  private var holdFrames = 0
+  private static let holdSeconds = 0.3
   /// set on the audio thread when the song ended; reported by the timer
   private var endedFlag = false
   private var timer: Timer?
@@ -103,8 +108,13 @@ final class MPEngine {
       while done < frames {
         let n = min(cap, frames - done)
         if let p = player, gain > 0 || targetGain > 0 {
-          let got = mp_render(p, buf.baseAddress, UInt32(n))
-          if got < UInt32(n) { endedFlag = true }
+          let h = min(n, holdFrames)
+          for i in 0..<(h * 2) { buf[i] = 0 }
+          holdFrames -= h
+          if n > h {
+            let got = mp_render(p, buf.baseAddress! + h * 2, UInt32(n - h))
+            if got < UInt32(n - h) { endedFlag = true }
+          }
         } else {
           for i in 0..<(n * 2) { buf[i] = 0 }
         }
@@ -132,6 +142,7 @@ final class MPEngine {
     let old = player
     player = p
     endedFlag = false
+    holdFrames = Int(MPEngine.holdSeconds * rate)
     lock.unlock()
     if let o = old { mp_free(o) }
     return takeString(mp_info_json(p)) ?? "{}"
@@ -160,6 +171,7 @@ final class MPEngine {
     try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
     try? AVAudioSession.sharedInstance().setActive(true)
     if !e.isRunning {
+      lock.lock(); holdFrames = max(holdFrames, Int(MPEngine.holdSeconds * rate)); lock.unlock()
       e.prepare()
       try? e.start()
     }

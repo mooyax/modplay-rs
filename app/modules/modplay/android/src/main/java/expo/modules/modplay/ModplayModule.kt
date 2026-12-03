@@ -120,6 +120,11 @@ internal object Engine {
   // output gain, ramped on the render thread
   private var gain = 0f
   @Volatile private var targetGain = 0f
+  // silence before a song starts (a new song, or playing after the track was stopped): the
+  // output path (and Bluetooth earphones) can swallow the first moment of sound, which would
+  // cut the song's first notes. The song does not move during it. Under `lock`.
+  private var holdFrames = 0
+  private val holdTotal get() = (HOLD_SECONDS * rate).toInt()
   @Volatile private var endedFlag = false
   private val main = Handler(Looper.getMainLooper())
   private var focusRequest: AudioFocusRequest? = null
@@ -127,6 +132,7 @@ internal object Engine {
   private var noisyRegistered = false
 
   private const val RAMP_SECONDS = 0.015f
+  private const val HOLD_SECONDS = 0.3f
   private const val FRAMES = 512
 
   @Synchronized fun start(ctx: Context): Boolean {
@@ -163,13 +169,20 @@ internal object Engine {
       if (gain == 0f && targetGain == 0f) {
         // paused and faded out: stop the track and wait
         try { t.pause() } catch (_: Exception) {}
-        synchronized(lock) { while (running && targetGain == 0f) lock.wait() }
+        synchronized(lock) {
+          while (running && targetGain == 0f) lock.wait()
+          holdFrames = maxOf(holdFrames, holdTotal)
+        }
         if (!running) break
         try { t.play() } catch (_: Exception) {}
         continue
       }
       synchronized(lock) {
-        if (player != 0L) {
+        if (player != 0L && holdFrames >= FRAMES) {
+          buf.fill(0f)
+          holdFrames -= FRAMES
+        } else if (player != 0L) {
+          holdFrames = 0
           if (Native.render(player, buf, FRAMES) < FRAMES) endedFlag = true
         } else {
           buf.fill(0f)
@@ -207,6 +220,7 @@ internal object Engine {
       old = player
       player = p
       endedFlag = false
+      holdFrames = holdTotal
     }
     if (old != 0L) Native.free(old)
     return Native.infoJson(p) ?: "{}"

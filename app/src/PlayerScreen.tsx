@@ -353,7 +353,7 @@ export default function PlayerScreen(p: Props) {
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 22 }}>
         <Pressable accessibilityRole="button" accessibilityLabel={t("repeat")} accessibilityState={{ selected: repeatOn }} onPress={p.onToggleRepeat} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-          <Icon name={repeatOn ? "repeatOne" : "repeat"} size={26} color={repeatOn ? theme.acc : theme.dim} />
+          <Icon name="repeat" size={26} color={repeatOn ? theme.acc : theme.dim} />
         </Pressable>
         <IconButton name="prev" label={t("previous")} onPress={p.onPrev} size={52} />
         {p.paused ? <IconButton name="play" label={t("play")} onPress={p.onPlay} size={68} primary /> : <IconButton name="pause" label={t("pause")} onPress={p.onPause} size={68} primary />}
