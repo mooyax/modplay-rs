@@ -3,6 +3,12 @@
     "name": "Featherplay",
     "slug": "modplay",
     "version": "0.1.0",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/384f82b4-0d21-4dbc-b26b-c63a35a20ad9"
+    },
     "orientation": "default",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#101418",

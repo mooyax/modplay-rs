@@ -8,7 +8,7 @@ import type { T } from "./i18n";
 export const Ctx = createContext<{ theme: Theme; t: T }>(null as any);
 export const useApp = () => useContext(Ctx);
 
-type IconName = "play" | "pause" | "prev" | "next" | "plus" | "back" | "sliders" | "info" | "repeat" | "repeatOne";
+type IconName = "play" | "pause" | "prev" | "next" | "plus" | "back" | "sliders" | "info" | "repeat" | "repeatOne" | "share" | "shuffle";
 
 export function Icon({ name, size = 20, color }: { name: IconName; size?: number; color: string }) {
   const s = size;
@@ -94,6 +94,22 @@ export function Icon({ name, size = 20, color }: { name: IconName; size?: number
         <View style={{ width: s * 0.85, height: s * 0.85, borderRadius: s, borderWidth: 2, borderColor: color, alignItems: "center", justifyContent: "center" }}>
           <Text style={{ color, fontSize: s * 0.5, fontWeight: "700", lineHeight: s * 0.6 }}>i</Text>
         </View>
+      );
+      break;
+    case "share":
+      // a box with an arrow out of it (the iOS share symbol)
+      body = (
+        <Svg width={s} height={s} viewBox="0 0 24 24">
+          <Path d="M16 5l-1.42 1.42-1.59-1.59V16h-1.98V4.83L9.42 6.42 8 5l4-4 4 4zm4 5v11c0 1.1-.9 2-2 2H6c-1.11 0-2-.9-2-2V10c0-1.11.89-2 2-2h3v2H6v11h12V10h-3V8h3c1.1 0 2 .89 2 2z" fill={color} />
+        </Svg>
+      );
+      break;
+    case "shuffle":
+      // two crossing arrows
+      body = (
+        <Svg width={s} height={s} viewBox="0 0 24 24">
+          <Path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z" fill={color} />
+        </Svg>
       );
       break;
     case "repeat":

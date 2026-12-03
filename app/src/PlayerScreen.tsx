@@ -14,7 +14,7 @@ import { AppState, Modal, PanResponder, Pressable, ScrollView, Text, View, useWi
 import Svg, { Line, Polyline } from "react-native-svg";
 import * as Modplay from "../modules/modplay/src";
 import { INSTRUMENT_COLORS, MONO, frame } from "./theme";
-import { Chip, Icon, IconButton, Panel, SheetButton, useApp } from "./ui";
+import { Chip, Icon, IconButton, Panel, useApp } from "./ui";
 import type { Settings, Song, View as ViewKind } from "./store";
 
 const LINE = 20;
@@ -115,6 +115,8 @@ export default function PlayerScreen(p: Props) {
   const start = Math.max(0, Math.min(winStart, chans.length - cols));
   const shown = view === "overview" ? chans : chans.slice(start, start + cols);
   const scopeRow = view === "detail";
+  // more channels than fit: the frame on the strip shows which, and moves
+  const movable = view !== "overview" && cols < chans.length;
   const nRows = Math.max(5, Math.floor((patH - 28 - (scopeRow ? 34 : 0)) / (view === "overview" ? 12 : LINE)));
   const shownRef = useRef(shown);
   shownRef.current = shown;
@@ -213,10 +215,12 @@ export default function PlayerScreen(p: Props) {
       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
         <Text style={{ color: theme.dim, fontSize: 11, fontFamily: MONO }}>CH {chans[0] + 1}</Text>
         <Text style={{ color: theme.dim, fontSize: 11, fontFamily: MONO }}>
-          {view === "overview" ? `${chans.length} / ${info.channels}` : `${t("showing")} ${shown[0] + 1}–${shown[shown.length - 1] + 1} · ${chans.length} / ${info.channels}`}
+          {view === "overview" || !movable ? `${chans.length} / ${info.channels}` : `${t("showing")} ${shown[0] + 1}–${shown[shown.length - 1] + 1} · ${chans.length} / ${info.channels}`}
         </Text>
         <Text style={{ color: theme.dim, fontSize: 11, fontFamily: MONO }}>CH {chans[chans.length - 1] + 1}</Text>
       </View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+      {movable && <StepArrow dir={-1} disabled={start === 0} onPress={() => setWinStart(Math.max(0, start - cols))} />}
       <View
         {...pan.panHandlers}
         onLayout={(e: LayoutChangeEvent) => (stripW.current = e.nativeEvent.layout.width)}
@@ -230,12 +234,32 @@ export default function PlayerScreen(p: Props) {
             </Pressable>
           );
         })}
-        {view !== "overview" && (
+        {movable && (
+          // the frame: tinted, with a grip on each side, so it reads as something to drag
           <View
             pointerEvents="none"
-            style={{ position: "absolute", top: 0, bottom: 0, left: `${(start / chans.length) * 100}%`, width: `${(cols / chans.length) * 100}%`, borderWidth: 2, borderColor: theme.acc, borderRadius: theme.radius ? 8 : 0 }}
-          />
+            style={{
+              position: "absolute",
+              top: 0,
+              bottom: 0,
+              left: `${(start / chans.length) * 100}%`,
+              width: `${(cols / chans.length) * 100}%`,
+              borderWidth: 2,
+              borderColor: theme.acc,
+              borderRadius: theme.radius ? 8 : 0,
+              backgroundColor: theme.acc + "22",
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              paddingHorizontal: 2,
+            }}
+          >
+            <View style={{ width: 4, height: 16, borderRadius: 2, backgroundColor: theme.acc }} />
+            <View style={{ width: 4, height: 16, borderRadius: 2, backgroundColor: theme.acc }} />
+          </View>
         )}
+      </View>
+      {movable && <StepArrow dir={1} disabled={start + cols >= chans.length} onPress={() => setWinStart(Math.min(chans.length - cols, start + cols))} />}
       </View>
     </View>
   );
@@ -351,7 +375,7 @@ export default function PlayerScreen(p: Props) {
         </View>
         <Text style={{ color: theme.dim, fontSize: 11, fontFamily: MONO }}>{timeText(status?.seconds ?? 0)}</Text>
       </View>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 22 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <Pressable accessibilityRole="button" accessibilityLabel={t("repeat")} accessibilityState={{ selected: repeatOn }} onPress={p.onToggleRepeat} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
           <Icon name="repeat" size={26} color={repeatOn ? theme.acc : theme.dim} />
         </Pressable>
@@ -359,7 +383,10 @@ export default function PlayerScreen(p: Props) {
         {p.paused ? <IconButton name="play" label={t("play")} onPress={p.onPlay} size={68} primary /> : <IconButton name="pause" label={t("pause")} onPress={p.onPause} size={68} primary />}
         <IconButton name="next" label={t("next")} onPress={p.onNext} size={52} />
         <Pressable accessibilityRole="button" accessibilityLabel={t("shuffle")} accessibilityState={{ selected: p.settings.shuffle }} onPress={p.onToggleShuffle} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ color: p.settings.shuffle ? theme.acc : theme.dim, fontSize: 12, fontWeight: "700", fontFamily: MONO }}>RND</Text>
+          <Icon name="shuffle" size={26} color={p.settings.shuffle ? theme.acc : theme.dim} />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("exportM4a")} onPress={p.onExport} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+          <Icon name="share" size={26} color={theme.text} />
         </Pressable>
       </View>
     </View>
@@ -370,6 +397,7 @@ export default function PlayerScreen(p: Props) {
       <IconButton name="prev" label={t("previous")} onPress={p.onPrev} />
       {p.paused ? <IconButton name="play" label={t("play")} onPress={p.onPlay} size={52} primary /> : <IconButton name="pause" label={t("pause")} onPress={p.onPause} size={52} primary />}
       <IconButton name="next" label={t("next")} onPress={p.onNext} />
+      <IconButton name="share" label={t("exportM4a")} onPress={p.onExport} size={36} />
     </View>
   );
 
@@ -428,13 +456,6 @@ export default function PlayerScreen(p: Props) {
             {p.song.credit.artist} · {p.song.credit.license}
           </Text>
         )}
-        <SheetButton
-          label={t("exportM4a")}
-          onPress={() => {
-            setShowInfo(false);
-            p.onExport();
-          }}
-        />
         <Text style={{ color: theme.dim, fontSize: 12, marginTop: 6 }}>{t("instruments")}</Text>
         <ScrollView>
           {info.samples.map((s, i) =>
@@ -484,5 +505,21 @@ export default function PlayerScreen(p: Props) {
       {sheetView}
       {infoView}
     </View>
+  );
+}
+
+/** ‹ / › beside the strip: moves the frame by a page of channels */
+function StepArrow({ dir, disabled, onPress }: { dir: -1 | 1; disabled: boolean; onPress: () => void }) {
+  const { theme, t } = useApp();
+  return (
+    <Pressable
+      accessibilityLabel={dir < 0 ? t("previous") : t("next")}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={8}
+      style={{ width: 22, height: 40, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.25 : 1 }}
+    >
+      <Text style={{ color: theme.acc, fontSize: 26, fontWeight: "700", lineHeight: 30 }}>{dir < 0 ? "‹" : "›"}</Text>
+    </Pressable>
   );
 }

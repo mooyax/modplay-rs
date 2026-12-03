@@ -6,8 +6,13 @@
   "build": {
     "preview": {
       "distribution": "internal",
-      "ios": { "resourceClass": "default" },
-      "android": { "buildType": "apk" }
+      "channel": "preview",
+      "ios": {
+        "resourceClass": "default"
+      },
+      "android": {
+        "buildType": "apk"
+      }
     }
   }
 }
