@@ -9,7 +9,7 @@
 //   as "onRemote" events
 // - a phone call or Siri pauses it (and it resumes when iOS says so); unplugging headphones
 //   pauses it
-// - pausing fades out over 15 ms before the output stops (no click)
+// - pausing fades out over 15 ms (no click); the output itself stops a minute later
 import AVFoundation
 import ExpoModulesCore
 import MediaPlayer
@@ -44,6 +44,18 @@ final class MPEngine {
   /// cut the song's first notes. The song does not move during it. Audio thread, under `lock`.
   private var holdFrames = 0
   private static let holdSeconds = 0.3
+  /// Bluetooth earphones wake up slower when the output starts again
+  private static let holdSecondsBluetooth = 1.0
+  /// after a pause the output keeps running (silent) this long before it stops, so a song
+  /// started again soon (stop, then pick the next song) is heard from its first note
+  private static let idleSeconds = 60.0
+  private var pauseGeneration = 0
+
+  private var onBluetooth: Bool {
+    AVAudioSession.sharedInstance().currentRoute.outputs.contains {
+      [.bluetoothA2DP, .bluetoothLE, .bluetoothHFP].contains($0.portType)
+    }
+  }
   /// set on the audio thread when the song ended; reported by the timer
   private var endedFlag = false
   private var timer: Timer?
@@ -142,7 +154,7 @@ final class MPEngine {
     let old = player
     player = p
     endedFlag = false
-    holdFrames = Int(MPEngine.holdSeconds * rate)
+    holdFrames = max(holdFrames, Int(MPEngine.holdSeconds * rate))
     lock.unlock()
     if let o = old { mp_free(o) }
     return takeString(mp_info_json(p)) ?? "{}"
@@ -171,7 +183,8 @@ final class MPEngine {
     try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
     try? AVAudioSession.sharedInstance().setActive(true)
     if !e.isRunning {
-      lock.lock(); holdFrames = max(holdFrames, Int(MPEngine.holdSeconds * rate)); lock.unlock()
+      let hold = onBluetooth ? MPEngine.holdSecondsBluetooth : MPEngine.holdSeconds
+      lock.lock(); holdFrames = max(holdFrames, Int(hold * rate)); lock.unlock()
       e.prepare()
       try? e.start()
     }
@@ -185,9 +198,12 @@ final class MPEngine {
     paused = true
     lock.lock(); targetGain = 0; lock.unlock()
     updateNowPlaying()
-    // stop the output once the fade is done (unless playing again meanwhile)
-    DispatchQueue.main.asyncAfter(deadline: .now() + MPEngine.rampSeconds + 0.05) {
-      if self.paused { self.engine?.pause() }
+    // the fade-out above stops the sound without a click; the output itself stops a while
+    // later (battery; iOS can then suspend the app), unless playing again meanwhile
+    pauseGeneration += 1
+    let gen = pauseGeneration
+    DispatchQueue.main.asyncAfter(deadline: .now() + MPEngine.idleSeconds) {
+      if self.paused && gen == self.pauseGeneration { self.engine?.pause() }
     }
   }
 

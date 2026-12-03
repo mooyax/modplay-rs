@@ -124,6 +124,16 @@ internal object Engine {
   // output path (and Bluetooth earphones) can swallow the first moment of sound, which would
   // cut the song's first notes. The song does not move during it. Under `lock`.
   private var holdFrames = 0
+  // frames written while paused (the track stops after IDLE_SECONDS of them); render thread
+  private var idleFrames = Long.MAX_VALUE / 2
+
+  private fun onBluetooth(): Boolean {
+    val am = context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+    return am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any {
+      it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET ||
+        it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+    }
+  }
   private val holdTotal get() = (HOLD_SECONDS * rate).toInt()
   @Volatile private var endedFlag = false
   private val main = Handler(Looper.getMainLooper())
@@ -133,6 +143,10 @@ internal object Engine {
 
   private const val RAMP_SECONDS = 0.015f
   private const val HOLD_SECONDS = 0.3f
+  private const val HOLD_SECONDS_BLUETOOTH = 1.0f
+  // after a pause the track keeps running (silent) this long before it stops, so a song
+  // started again soon (stop, then pick the next song) is heard from its first note
+  private const val IDLE_SECONDS = 60f
   private const val FRAMES = 512
 
   @Synchronized fun start(ctx: Context): Boolean {
@@ -166,19 +180,23 @@ internal object Engine {
     val buf = FloatArray(FRAMES * 2)
     val step = 1f / (RAMP_SECONDS * rate)
     while (running) {
-      if (gain == 0f && targetGain == 0f) {
-        // paused and faded out: stop the track and wait
+      if (gain == 0f && targetGain == 0f && idleFrames >= (IDLE_SECONDS * rate).toLong()) {
+        // paused, faded out and quiet for a while: stop the track and wait
         try { t.pause() } catch (_: Exception) {}
         synchronized(lock) {
           while (running && targetGain == 0f) lock.wait()
-          holdFrames = maxOf(holdFrames, holdTotal)
+          holdFrames = maxOf(holdFrames, ((if (onBluetooth()) HOLD_SECONDS_BLUETOOTH else HOLD_SECONDS) * rate).toInt())
         }
+        idleFrames = 0
         if (!running) break
         try { t.play() } catch (_: Exception) {}
         continue
       }
       synchronized(lock) {
-        if (player != 0L && holdFrames >= FRAMES) {
+        if (gain == 0f && targetGain == 0f) {
+          // paused and faded out, the track still running: silence, the song does not move
+          buf.fill(0f)
+        } else if (player != 0L && holdFrames >= FRAMES) {
           buf.fill(0f)
           holdFrames -= FRAMES
         } else if (player != 0L) {
@@ -194,6 +212,7 @@ internal object Engine {
         buf[i * 2] *= gain
         buf[i * 2 + 1] *= gain
       }
+      if (gain == 0f && targetGain == 0f) idleFrames += FRAMES else idleFrames = 0
       t.write(buf, 0, FRAMES * 2, AudioTrack.WRITE_BLOCKING)
     }
   }
