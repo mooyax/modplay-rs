@@ -202,7 +202,7 @@ export default function App() {
     const shot = async (name: string, wait: number) => {
       await sleep(wait);
       log(`MODPLAY_SHOT ${name}`);
-      await sleep(3000); // the CI takes the picture
+      await sleep(9000); // the CI takes the picture (its log reader can lag a few seconds)
     };
     for (const lang of ["ja", "en"] as const) {
       const set = (o: Partial<Settings>) => setSettings({ ...base, lang, hideUnused: true, endAction: "repeat", ...o });
@@ -219,7 +219,8 @@ export default function App() {
       set({ theme: "dark" });
       setShotView("overview");
       open(song("christodream.it"), true, b);
-      await shot(`${lang}-3-overview`, 6000);
+      Modplay.playFrom(4); // into the full part of the song
+      await shot(`${lang}-3-overview`, 12000);
       set({ theme: "dark", visual: "milk" });
       setShotView("visual");
       open(song("drozerix_-_war_path.xm"), true, b);

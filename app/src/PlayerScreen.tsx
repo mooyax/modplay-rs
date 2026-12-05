@@ -10,7 +10,7 @@
 // Channels the song never plays are left out (setting). Tapping a channel opens a sheet:
 // mute, solo, show it here.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, AppState, Modal, PanResponder, Pressable, ScrollView, Text, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
+import { Animated, AppState, Modal, Platform, PanResponder, Pressable, ScrollView, Text, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import Svg, { Line, Polyline } from "react-native-svg";
 import * as Modplay from "../modules/modplay/src";
 import { INSTRUMENT_COLORS, MONO, frame } from "./theme";
@@ -413,13 +413,17 @@ export default function PlayerScreen(p: Props) {
       ))}
     </View>
   );
+  // (the effect's choices sit under the canvas, not over it, and on Android the canvas is not
+  // clipped to rounded corners: a clipped Skia canvas came out black on the Android emulator)
   const visualBox = (
-    <View style={{ flex: 1, minHeight: 0, marginHorizontal: landscape ? 0 : 12, borderRadius: theme.radius, overflow: "hidden", backgroundColor: "#000" }}>
-      <Pressable style={{ flex: 1 }} onPress={() => setFull(true)} accessibilityLabel={t("visual")}>
-        {/* (not drawn behind the full-screen one) */}
-        {!full && <VisualView module={visualModule} info={info} channels={chans} />}
-      </Pressable>
-      <View style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>{visualChoices}</View>
+    <View style={{ flex: 1, minHeight: 0, marginHorizontal: landscape ? 0 : 12 }}>
+      <View style={{ flex: 1, minHeight: 0, backgroundColor: "#000", ...(Platform.OS === "ios" ? { borderRadius: theme.radius, overflow: "hidden" as const } : {}) }}>
+        <Pressable style={{ flex: 1 }} onPress={() => setFull(true)} accessibilityLabel={t("visual")}>
+          {/* (not drawn behind the full-screen one) */}
+          {!full && <VisualView module={visualModule} info={info} channels={chans} />}
+        </Pressable>
+      </View>
+      {visualChoices}
     </View>
   );
   // full screen: the effect alone; a tap shows / hides the controls over it
