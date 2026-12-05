@@ -1,0 +1,32 @@
+# The visualizer prototype's player: app/viz as a plain WebAssembly module (viz.wasm), with
+# the page and the bundled songs, as a downloadable artifact.
+name: viz
+on:
+  push:
+    branches: [main]
+    paths: ["app/viz/**", "app/core/**", ".github/workflows/viz.yml"]
+  workflow_dispatch:
+jobs:
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Build viz.wasm
+        working-directory: app/viz
+        run: |
+          cargo build --release --target wasm32-unknown-unknown
+          mkdir -p dist/songs
+          cp target/wasm32-unknown-unknown/release/modplay_viz.wasm dist/viz.wasm
+          cp index.html dist/
+          cp ../songs/*.mod ../songs/*.xm ../songs/*.it ../songs/*.s3m dist/songs/
+          rm -f dist/songs/test-end.mod
+          ls -la dist dist/songs
+          # the exports the page calls
+          for f in v_alloc v_load v_render v_vu v_scopes v_rows_json v_status_json; do grep -q "$f" dist/viz.wasm || { echo "missing $f"; exit 1; }; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: viz
+          path: app/viz/dist

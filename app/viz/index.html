@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Featherplay ビジュアル試作</title>
+<style>
+  :root { color-scheme: dark; --acc: #5fd3b5; --bg: #07090d; --panel: #12161d; --dim: #8a93a3; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: #e8edf5; font: 14px/1.4 -apple-system, "Hiragino Sans", "Segoe UI", sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { padding: 10px 12px 8px; background: var(--panel); display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, button { font: inherit; color: inherit; background: #1d232d; border: 1px solid #2b3340; border-radius: 8px; padding: 7px 10px; }
+  select { flex: 1; min-width: 0; }
+  button { cursor: pointer; white-space: nowrap; }
+  button.on { background: var(--acc); color: #06110d; border-color: var(--acc); font-weight: 700; }
+  #play { min-width: 64px; font-weight: 700; }
+  #info { color: var(--dim); font-size: 12px; font-family: ui-monospace, Menlo, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #stage { position: relative; flex: 1; min-height: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--dim); text-align: center; padding: 20px; pointer-events: none; }
+  .fx { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .fx button { padding: 6px 10px; font-size: 13px; }
+  body.full header { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <select id="song"></select>
+    <button id="play">▶ 再生</button>
+    <button id="full" title="全画面">⛶</button>
+  </div>
+  <div class="fx" id="fx"></div>
+  <div id="info">曲を選んで ▶ を押してください</div>
+</header>
+<div id="stage">
+  <canvas id="cv"></canvas>
+  <div id="hint">▶ で再生すると、曲に合わせて動きます<br>（全画面中は画面をタップで戻ります）</div>
+</div>
+<script>
+"use strict";
+// Featherplay visualizer prototype: the Rust player (viz.wasm, the app's C API) renders the
+// song in a ScriptProcessor; every 256 frames it notes each channel's level, waveform and the
+// notes that start, stamped with the time they will be heard. The effects draw from that.
+
+const SONGS = [
+  ["drozerix_-_silicon_dancer.mod", "Silicon Dancer — Drozerix"],
+  ["crusaders.xm", "Crusaders — JAM"],
+  ["drozerix_-_war_path.xm", "War Path — Drozerix"],
+  ["k_jose_-_merrily_strolling.xm", "Merrily Strolling — K. Jose"],
+  ["av_momnt.xm", "A moment of love... — Andreas Viklund"],
+  ["82730-sunshine.it", "Cloudy sunshine — Beyond"],
+  ["christodream.it", "Christofori's Dream — christofori"],
+  ["kj_jose_-_a_new_frontend.s3m", "A New Frontend — K. Jose"],
+];
+const COLORS = ["#5FD3B5", "#F2B36B", "#8FB8FF", "#E58FB5", "#C9E27A", "#B49BFF", "#F07B6B", "#7FD4F0"];
+const insColor = (i) => COLORS[(Math.max(1, i) - 1) % COLORS.length];
+const SCOPE = 40, SUB = 256, BUF = 2048;
+
+// ---------- the player (wasm) ----------
+let W = null; // wasm exports
+const mem = () => new Uint8Array(W.memory.buffer);
+function cstr(p) {
+  const m = mem(); let e = p; while (m[e]) e++;
+  const s = new TextDecoder().decode(m.subarray(p, e));
+  return s;
+}
+function json(p) { if (!p) return null; const s = cstr(p); W.v_string_free(p); return JSON.parse(s); }
+
+let player = 0, info = null, used = [], ctx = null, node = null, playing = false;
+let outPtr = 0, vuPtr = 0, scPtr = 0, chPtr = 0;
+let lastRow = -1, lastOrder = -1;
+const queue = []; // snapshots in play order
+const state = { vu: [], scopes: [], status: null, lastIns: [], energy: 0 };
+let pendingNotes = []; // notes heard since the last frame
+
+async function loadWasm() {
+  const r = await fetch("viz.wasm");
+  const { instance } = await WebAssembly.instantiate(await r.arrayBuffer(), {});
+  W = instance.exports;
+}
+
+async function loadSong(file) {
+  stop();
+  const data = new Uint8Array(await (await fetch("songs/" + file)).arrayBuffer());
+  if (player) { W.v_free(player); player = 0; }
+  const rate = ctx ? ctx.sampleRate : 48000;
+  const p = W.v_alloc(data.length);
+  mem().set(data, p);
+  player = W.v_load(p, data.length, rate, 20);
+  W.v_dealloc(p, data.length);
+  if (!player) { infoEl.textContent = "読み込めません: " + cstr(W.v_last_error()); return; }
+  info = json(W.v_info_json(player));
+  used = info.usedChannels.length ? info.usedChannels : [...Array(info.channels).keys()];
+  const n = info.channels;
+  if (!outPtr) outPtr = W.v_alloc(SUB * 2 * 4);
+  if (vuPtr) W.v_dealloc(vuPtr, 256 * 4);
+  vuPtr = W.v_alloc(256 * 4);
+  if (scPtr) W.v_dealloc(scPtr, 256 * SCOPE * 4);
+  scPtr = W.v_alloc(256 * SCOPE * 4);
+  if (chPtr) W.v_dealloc(chPtr, 256 * 4);
+  chPtr = W.v_alloc(256 * 4);
+  new Uint32Array(W.memory.buffer, chPtr, n).set([...Array(n).keys()]);
+  state.lastIns = Array(n).fill(0);
+  state.vu = Array(n).fill(0);
+  state.scopes = Array(n).fill(null).map(() => new Float32Array(SCOPE));
+  lastRow = lastOrder = -1;
+  queue.length = 0;
+  infoEl.textContent = `${info.title || file} · ${info.format} · ${info.channels}ch（鳴る ${used.length}ch）`;
+}
+
+// one 256-frame piece: render it, and note what is heard during it
+function renderPiece(outL, outR, offset) {
+  const got = W.v_render(player, outPtr, SUB);
+  const f = new Float32Array(W.memory.buffer, outPtr, SUB * 2);
+  for (let i = 0; i < SUB; i++) { outL[offset + i] = f[i * 2]; outR[offset + i] = f[i * 2 + 1]; }
+  const n = info.channels;
+  W.v_vu(player, vuPtr, n);
+  const vu = Array.from(new Float32Array(W.memory.buffer, vuPtr, n));
+  W.v_scopes(player, chPtr, n, scPtr);
+  const sc = new Float32Array(W.memory.buffer, scPtr, n * SCOPE).slice();
+  const st = json(W.v_status_json(player));
+  const notes = [];
+  if (st && (st.row !== lastRow || st.order !== lastOrder)) {
+    lastRow = st.row; lastOrder = st.order;
+    const rows = json(W.v_rows_json(player, st.pattern, st.row, 1));
+    if (rows && rows[0]) rows[0].forEach((cell, ch) => {
+      const m = /^([A-G])([-#])(\d)/.exec(cell);
+      if (!m) return;
+      const ins = parseInt(cell.slice(3, 5), 16) || 0;
+      const semis = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] === "#" ? 1 : 0) + 12 * +m[3];
+      notes.push({ ch, ins, pitch: semis });
+    });
+  }
+  return { vu, sc, st, notes, ended: got < SUB };
+}
+
+function start() {
+  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state === "suspended") ctx.resume();
+  node = ctx.createScriptProcessor(BUF, 0, 2);
+  node.onaudioprocess = (e) => {
+    const L = e.outputBuffer.getChannelData(0), R = e.outputBuffer.getChannelData(1);
+    if (!player) { L.fill(0); R.fill(0); return; }
+    for (let k = 0; k < BUF / SUB; k++) {
+      const s = renderPiece(L, R, k * SUB);
+      s.t = e.playbackTime + (k * SUB) / ctx.sampleRate;
+      queue.push(s);
+    }
+  };
+  node.connect(ctx.destination);
+  playing = true;
+  playBtn.textContent = "❚❚ 停止";
+  hint.style.display = "none";
+}
+function stop() {
+  if (node) { node.disconnect(); node.onaudioprocess = null; node = null; }
+  playing = false;
+  playBtn.textContent = "▶ 再生";
+}
+
+// ---------- drawing ----------
+const cv = document.getElementById("cv");
+const g = cv.getContext("2d");
+let Wd = 0, Ht = 0, dpr = 1;
+function resize() {
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  Wd = cv.clientWidth; Ht = cv.clientHeight;
+  cv.width = Wd * dpr; cv.height = Ht * dpr;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener("resize", resize);
+
+// copper bars: one bar per channel, swinging; brightness from its level, flash on a note
+const copper = {
+  name: "コッパーバー",
+  flash: [],
+  draw(t, s, notes) {
+    g.fillStyle = "#000"; g.fillRect(0, 0, Wd, Ht);
+    notes.forEach((n) => (this.flash[n.ch] = 1));
+    const bh = Math.max(14, Ht / (used.length + 4));
+    used.forEach((ch, i) => {
+      const v = s.vu[ch] || 0;
+      const fl = (this.flash[ch] = (this.flash[ch] || 0) * 0.9);
+      const y = Ht / 2 + Math.sin(t * (0.9 + i * 0.13) + i * 0.8) * (Ht * 0.36) - bh / 2;
+      const h = bh * (0.6 + v * 0.9 + fl * 0.6);
+      const col = insColor(s.lastIns[ch]);
+      const gr = g.createLinearGradient(0, y, 0, y + h);
+      gr.addColorStop(0, "#000"); gr.addColorStop(0.5, col); gr.addColorStop(1, "#000");
+      g.globalAlpha = 0.25 + v * 0.75 + fl * 0.3;
+      g.fillStyle = gr; g.fillRect(0, y, Wd, h);
+      g.globalAlpha = 0.5 + fl * 0.5; g.fillStyle = "#fff"; g.fillRect(0, y + h / 2 - 0.5, Wd, 1 + fl * 2);
+    });
+    g.globalAlpha = 1;
+  },
+};
+
+// plasma: a flowing colour field (drawn small, scaled up); speed from the overall level,
+// the colours turn on every note of the lowest-sounding channel
+const plasma = {
+  name: "プラズマ",
+  w: 128, h: 72, img: null, off: null, phase: 0, hue: 0,
+  draw(t, s, notes) {
+    if (!this.off) { this.off = document.createElement("canvas"); this.off.width = this.w; this.off.height = this.h; this.img = this.off.getContext("2d").createImageData(this.w, this.h); }
+    this.phase += 0.015 + s.energy * 0.08;
+    if (notes.length) { const low = notes.reduce((a, b) => (b.pitch < a.pitch ? b : a)); this.hue += 0.6 + low.pitch / 200; }
+    const d = this.img.data, P = this.phase, H = this.hue;
+    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
+      const v = Math.sin(x * 0.06 + P) + Math.sin((y * 0.08 + P * 0.7)) + Math.sin((x * 0.04 + y * 0.05 + P * 1.3)) + Math.sin(Math.hypot(x - this.w / 2, y - this.h / 2) * 0.09 - P * 1.7);
+      const a = v * Math.PI * 0.5 + H, i = (y * this.w + x) * 4;
+      d[i] = 128 + 127 * Math.sin(a); d[i + 1] = 128 + 127 * Math.sin(a + 2.09); d[i + 2] = 128 + 127 * Math.sin(a + 4.19); d[i + 3] = 255;
+    }
+    this.off.getContext("2d").putImageData(this.img, 0, 0);
+    g.imageSmoothingEnabled = true;
+    g.drawImage(this.off, 0, 0, Wd, Ht);
+    g.fillStyle = `rgba(0,0,0,${0.55 - Math.min(0.45, s.energy * 0.9)})`; g.fillRect(0, 0, Wd, Ht);
+  },
+};
+
+// starfield: flying through stars, faster when the song is loud; notes throw coloured stars
+const stars = {
+  name: "スターフィールド",
+  list: [],
+  make(col) { return { x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.5) * 2, z: Math.random() * 1 + 0.05, col }; },
+  draw(t, s, notes) {
+    if (!this.list.length) for (let i = 0; i < 500; i++) this.list.push(this.make("#fff"));
+    g.fillStyle = "rgba(0,0,0,0.35)"; g.fillRect(0, 0, Wd, Ht);
+    notes.forEach((n) => { for (let i = 0; i < 6; i++) { const st = this.make(insColor(n.ins || s.lastIns[n.ch])); st.z = 1; this.list.push(st); } });
+    const sp = 0.004 + s.energy * 0.05, cx = Wd / 2, cy = Ht / 2, k = Math.min(Wd, Ht) * 0.6;
+    for (const st of this.list) {
+      const z0 = st.z; st.z -= sp;
+      if (st.z <= 0.02) { if (st.col !== "#fff") st.dead = true; else Object.assign(st, this.make("#fff"), { z: 1 }); continue; }
+      const x1 = cx + (st.x / st.z) * k, y1 = cy + (st.y / st.z) * k, x0 = cx + (st.x / z0) * k, y0 = cy + (st.y / z0) * k;
+      g.strokeStyle = st.col; g.globalAlpha = Math.min(1, 1.2 - st.z); g.lineWidth = (1.2 - st.z) * (st.col === "#fff" ? 2 : 3.5);
+      g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+    }
+    g.globalAlpha = 1;
+    this.list = this.list.filter((st) => !st.dead).slice(-1500);
+  },
+};
+
+// particles: each note bursts from its channel's lane, at the height of its pitch
+const sparks = {
+  name: "パーティクル",
+  list: [],
+  draw(t, s, notes) {
+    g.fillStyle = "rgba(0,0,0,0.22)"; g.fillRect(0, 0, Wd, Ht);
+    const lane = (ch) => ((used.indexOf(ch) + 0.5) / used.length) * Wd;
+    notes.forEach((n) => {
+      const x = lane(n.ch), y = Ht * (1 - Math.min(1, Math.max(0, (n.pitch - 24) / 60))) * 0.85 + Ht * 0.05;
+      const col = insColor(n.ins || s.lastIns[n.ch]);
+      for (let i = 0; i < 26; i++) { const a = Math.random() * Math.PI * 2, v = 1 + Math.random() * 4; this.list.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1.5, life: 1, col }); }
+    });
+    for (const p of this.list) { p.x += p.vx; p.y += p.vy; p.vy += 0.08; p.vx *= 0.99; p.life -= 0.015; }
+    this.list = this.list.filter((p) => p.life > 0);
+    for (const p of this.list) { g.globalAlpha = p.life; g.fillStyle = p.col; g.beginPath(); g.arc(p.x, p.y, 1.5 + p.life * 2.5, 0, 6.283); g.fill(); }
+    // each channel's waveform along the bottom
+    g.globalAlpha = 0.7; g.lineWidth = 1.5;
+    used.forEach((ch) => {
+      const x0 = lane(ch) - Wd / used.length / 2 + 4, w = Wd / used.length - 8, sc = s.scopes[ch];
+      g.strokeStyle = insColor(s.lastIns[ch]); g.beginPath();
+      for (let i = 0; i < SCOPE; i++) { const x = x0 + (i / (SCOPE - 1)) * w, y = Ht - 30 - (sc ? sc[i] : 0) * 22; i ? g.lineTo(x, y) : g.moveTo(x, y); }
+      g.stroke();
+    });
+    g.globalAlpha = 1;
+  },
+};
+
+// MilkDrop-like: the last picture zoomed and turned a little (it melts into a tunnel), with
+// every channel's waveform drawn round a ring on top
+const milk = {
+  name: "MilkDrop 風",
+  rot: 0,
+  draw(t, s, notes) {
+    this.rot += 0.004 + s.energy * 0.03 + notes.length * 0.004;
+    const z = 1.03 + s.energy * 0.05;
+    g.save();
+    g.globalAlpha = 0.93;
+    g.translate(Wd / 2, Ht / 2); g.rotate(0.01 + s.energy * 0.03); g.scale(z, z); g.translate(-Wd / 2, -Ht / 2);
+    g.drawImage(cv, 0, 0, cv.width, cv.height, 0, 0, Wd, Ht);
+    g.restore();
+    g.fillStyle = "rgba(0,0,0,0.06)"; g.fillRect(0, 0, Wd, Ht);
+    const cx = Wd / 2, cy = Ht / 2, R = Math.min(Wd, Ht) * (0.18 + s.energy * 0.12);
+    g.lineWidth = 2;
+    used.forEach((ch, ci) => {
+      const sc = s.scopes[ch]; if (!sc) return;
+      const a0 = this.rot + (ci / used.length) * Math.PI * 2, span = (Math.PI * 2) / used.length;
+      g.strokeStyle = insColor(s.lastIns[ch]); g.globalAlpha = 0.4 + (s.vu[ch] || 0) * 0.6; g.beginPath();
+      for (let i = 0; i < SCOPE; i++) { const a = a0 + (i / (SCOPE - 1)) * span, r = R + sc[i] * R * 0.7; const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; i ? g.lineTo(x, y) : g.moveTo(x, y); }
+      g.stroke();
+    });
+    g.globalAlpha = 1;
+  },
+};
+
+const EFFECTS = [copper, plasma, stars, sparks, milk];
+let effect = copper;
+
+function frame() {
+  requestAnimationFrame(frame);
+  if (!Wd) resize();
+  const now = ctx ? ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) : 0;
+  let notes = [];
+  while (queue.length && queue[0].t <= now) {
+    const s = queue.shift();
+    s.vu.forEach((v, ch) => (state.vu[ch] = v));
+    for (let ch = 0; ch < info.channels; ch++) state.scopes[ch] = s.sc.subarray(ch * SCOPE, ch * SCOPE + SCOPE);
+    s.notes.forEach((n) => { if (n.ins) state.lastIns[n.ch] = n.ins; });
+    notes = notes.concat(s.notes);
+    state.status = s.st;
+    if (s.ended) stop();
+  }
+  const e = used.reduce((a, ch) => a + (state.vu[ch] || 0), 0) / Math.max(1, used.length);
+  state.energy = state.energy * 0.85 + e * 0.15;
+  if (!info) { g.fillStyle = "#000"; g.fillRect(0, 0, Wd, Ht); return; }
+  effect.draw(performance.now() / 1000, state, notes);
+  if (state.status && !document.body.classList.contains("full")) infoEl.textContent = `${info.title || ""} · ${info.format} · ORDER ${state.status.order} ROW ${state.status.row} · ${effect.name}`;
+}
+
+// ---------- controls ----------
+const songSel = document.getElementById("song"), playBtn = document.getElementById("play"), infoEl = document.getElementById("info"), hint = document.getElementById("hint");
+SONGS.forEach(([f, label]) => songSel.add(new Option(label, f)));
+const fxBox = document.getElementById("fx");
+EFFECTS.forEach((fx) => {
+  const b = document.createElement("button");
+  b.textContent = fx.name;
+  b.onclick = () => { effect = fx; [...fxBox.children].forEach((c) => c.classList.toggle("on", c === b)); g.fillStyle = "#000"; g.fillRect(0, 0, Wd, Ht); };
+  if (fx === effect) b.classList.add("on");
+  fxBox.appendChild(b);
+});
+songSel.onchange = async () => {
+  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const was = playing; await loadSong(songSel.value); if (was) start();
+};
+playBtn.onclick = async () => {
+  if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); await loadSong(songSel.value); }
+  playing ? stop() : start();
+};
+document.getElementById("full").onclick = () => { document.body.classList.add("full"); resize(); };
+cv.onclick = () => { if (document.body.classList.contains("full")) { document.body.classList.remove("full"); resize(); } };
+
+loadWasm().then(() => { resize(); frame(); }).catch((e) => (infoEl.textContent = "viz.wasm を読み込めません: " + e));
+</script>
+</body>
+</html>
