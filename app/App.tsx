@@ -217,10 +217,10 @@ export default function App() {
       open(song("crusaders.xm"), true, b);
       await shot(`${lang}-2-bobs`, 7000);
       set({ theme: "dark" });
-      setShotView("overview");
+      setShotView("notes");
       open(song("christodream.it"), true, b);
       Modplay.playFrom(4); // into the full part of the song
-      await shot(`${lang}-3-overview`, 12000);
+      await shot(`${lang}-3-notes`, 8000);
       set({ theme: "dark", visual: "milk" });
       setShotView("visual");
       open(song("drozerix_-_war_path.xm"), true, b);

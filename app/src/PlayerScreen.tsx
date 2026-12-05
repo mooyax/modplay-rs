@@ -407,11 +407,12 @@ export default function PlayerScreen(p: Props) {
   const visualModule = visualById(p.settings.visual);
   const lang = resolveLang(p.settings.lang);
   const visualChoices = (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, padding: 8 }}>
+    // one line that scrolls sideways (more effects to come)
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, padding: 8 }} style={{ flexGrow: 0 }}>
       {VISUALS.map((v) => (
         <Chip key={v.id} label={v.name[lang]} on={v.id === visualModule.id} onPress={() => p.onVisual(v.id)} />
       ))}
-    </View>
+    </ScrollView>
   );
   // (the effect's choices sit under the canvas, not over it, and on Android the canvas is not
   // clipped to rounded corners: a clipped Skia canvas came out black on the Android emulator)
