@@ -306,6 +306,7 @@ export default function App() {
         onNext={() => step(1, !paused)}
         onBack={() => setScreen("library")}
         onExport={() => doExport(current, current.credit?.title ?? info.title.trim())}
+        onSeek={(order) => Modplay.playFrom(order)}
         onToggleRepeat={() => setSettings({ ...settings, endAction: settings.endAction === "repeat" ? "next" : "repeat" })}
         onToggleShuffle={() => {
           if (!settings.shuffle) order.current = shuffled(queue.current, current.id);

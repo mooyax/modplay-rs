@@ -32,6 +32,8 @@ type Props = {
   onNext: () => void;
   onBack: () => void;
   onExport: () => void;
+  /** jumps to a song position (index into the order list) */
+  onSeek: (order: number) => void;
   onToggleRepeat: () => void;
   onToggleShuffle: () => void;
 };
@@ -373,14 +375,56 @@ export default function PlayerScreen(p: Props) {
   );
 
   const repeatOn = p.settings.endAction === "repeat";
+  // the position bar: touch or drag it to pick a song position (an order); it jumps there
+  // when the finger leaves
+  const [seek, setSeek] = useState<number | null>(null);
+  const barW = useRef(1);
+  const seekX = useRef(0);
+  const orderAt = (x: number) => Math.max(0, Math.min(info.orders.length - 1, Math.floor((x / barW.current) * info.orders.length)));
+  const onSeekRef = useRef(p.onSeek);
+  onSeekRef.current = p.onSeek;
+  const seekPan = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onPanResponderGrant: (e) => {
+          seekX.current = e.nativeEvent.locationX;
+          setSeek(orderAt(seekX.current));
+        },
+        onPanResponderMove: (_, g) => setSeek(orderAt(seekX.current + g.dx)),
+        onPanResponderRelease: (_, g) => {
+          onSeekRef.current(orderAt(seekX.current + g.dx));
+          setSeek(null);
+        },
+        onPanResponderTerminate: () => setSeek(null),
+        onPanResponderTerminationRequest: () => false,
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [info],
+  );
+  const barFrac =
+    seek !== null
+      ? (seek + 0.5) / Math.max(1, info.orders.length)
+      : ((status?.order ?? 0) + (status ? status.row / Math.max(1, status.rows) : 0)) / Math.max(1, info.orders.length);
   const transport = (
     <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: landscape ? 8 : 26, gap: 10 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
         <Text style={{ color: theme.dim, fontSize: 11, fontFamily: MONO }}>
-          ORDER {String(status?.order ?? 0).padStart(2, "0")}/{String(info.orders.length).padStart(2, "0")} · ROW {String(status?.row ?? 0).padStart(2, "0")}
+          {seek !== null
+            ? `ORDER ${String(seek).padStart(2, "0")}/${String(info.orders.length).padStart(2, "0")} → `
+            : `ORDER ${String(status?.order ?? 0).padStart(2, "0")}/${String(info.orders.length).padStart(2, "0")} · ROW ${String(status?.row ?? 0).padStart(2, "0")}`}
         </Text>
-        <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: theme.faint }}>
-          <View style={{ width: `${(((status?.order ?? 0) + (status ? status.row / Math.max(1, status.rows) : 0)) / Math.max(1, info.orders.length)) * 100}%`, height: 4, borderRadius: 2, backgroundColor: theme.acc }} />
+        <View
+          {...seekPan.panHandlers}
+          onLayout={(e: LayoutChangeEvent) => (barW.current = e.nativeEvent.layout.width)}
+          style={{ flex: 1, height: 28, justifyContent: "center" }}
+        >
+          <View pointerEvents="none" style={{ height: 4, borderRadius: 2, backgroundColor: theme.faint }}>
+            <View style={{ width: `${barFrac * 100}%`, height: 4, borderRadius: 2, backgroundColor: theme.acc }} />
+          </View>
+          {seek !== null && (
+            <View pointerEvents="none" style={{ position: "absolute", left: `${barFrac * 100}%`, marginLeft: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: theme.acc }} />
+          )}
         </View>
         <Text style={{ color: theme.dim, fontSize: 11, fontFamily: MONO }}>{timeText(status?.seconds ?? 0)}</Text>
       </View>

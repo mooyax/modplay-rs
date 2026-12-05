@@ -1,6 +1,8 @@
 // Settings (language, theme, display, playback) and the about pages (acknowledgements and
 // licenses, credits for the included songs).
 import { useState, type ReactNode } from "react";
+import * as Application from "expo-application";
+import * as Updates from "expo-updates";
 import { Linking, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { THEMES, MONO, frame, type ThemeName } from "./theme";
 import { IconButton, Panel, Segmented, useApp } from "./ui";
@@ -37,6 +39,23 @@ export default function SettingsScreen({ settings, onChange, onBack }: Props) {
       {children ?? <Text style={{ color: theme.dim, fontSize: 16 }}>›</Text>}
     </Pressable>
   );
+
+  // the version, and which JavaScript is running: the one built into the app, or an OTA update
+  const [check, setCheck] = useState<"idle" | "checking" | "latest" | "error">("idle");
+  const checkUpdate = async () => {
+    setCheck("checking");
+    try {
+      const r = await Updates.checkForUpdateAsync();
+      if (!r.isAvailable) return setCheck("latest");
+      await Updates.fetchUpdateAsync();
+      await Updates.reloadAsync(); // starts again with the update
+    } catch {
+      setCheck("error");
+    }
+  };
+  const valueText = (v: string) => <Text style={{ color: theme.dim, fontSize: 13, fontFamily: MONO }}>{v}</Text>;
+  const when = (d: Date | null) => (d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}` : "");
+  const running = !Updates.isEnabled ? t("otaOff") : Updates.isEmbeddedLaunch ? t("otaBuiltIn") : `${t("otaUpdate")} ${when(Updates.createdAt)}`;
 
   const themeNames: { v: ThemeName; k: Key }[] = [
     { v: "dark", k: "themeDark" },
@@ -128,6 +147,20 @@ export default function SettingsScreen({ settings, onChange, onBack }: Props) {
         <Row label={t("licenses")} onPress={() => setPage("licenses")} />
         <Row label={t("credits")} onPress={() => setPage("credits")} />
         <Row label={t("source")} onPress={() => Linking.openURL(REPO)} last />
+      </Section>
+
+      <Section label={t("appVersion")}>
+        <Row label={t("version")}>{valueText(`${Application.nativeApplicationVersion ?? "?"} (${Application.nativeBuildVersion ?? "?"})`)}</Row>
+        <Row label={t("otaRunning")}>{valueText(running)}</Row>
+        {Updates.isEnabled && (
+          <>
+            <Row label={t("otaChannel")}>{valueText(`${Updates.channel ?? "-"} · ${(Updates.runtimeVersion ?? "-").slice(0, 8)}`)}</Row>
+            {!Updates.isEmbeddedLaunch && <Row label={t("otaId")}>{valueText((Updates.updateId ?? "").slice(0, 8))}</Row>}
+            <Row label={t("otaCheck")} onPress={check === "checking" ? undefined : checkUpdate} last>
+              {valueText(check === "checking" ? t("otaChecking") : check === "latest" ? t("otaLatest") : check === "error" ? t("otaError") : "›")}
+            </Row>
+          </>
+        )}
       </Section>
     </View>
   );
