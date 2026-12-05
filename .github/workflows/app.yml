@@ -31,6 +31,7 @@ jobs:
 
   android:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -59,7 +60,8 @@ jobs:
       - name: Release APK
         working-directory: app/android
         # (two ABIs: phones and the x86_64 emulator; all four made the build very slow with Skia)
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64
+        # (more memory for Gradle: Skia / Reanimated made the default too small)
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" --console=plain
       - uses: actions/upload-artifact@v4
         with:
           name: modplay-android
