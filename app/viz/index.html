@@ -530,7 +530,7 @@ const fxBox = document.getElementById("fx");
 EFFECTS.forEach((fx) => {
   const b = document.createElement("button");
   b.textContent = fx.name;
-  b.onclick = () => { effect = fx; [...fxBox.children].forEach((c) => c.classList.toggle("on", c === b)); g.fillStyle = "#000"; g.fillRect(0, 0, Wd, Ht); };
+  b.onclick = () => { wake(); effect = fx; [...fxBox.children].forEach((c) => c.classList.toggle("on", c === b)); g.fillStyle = "#000"; g.fillRect(0, 0, Wd, Ht); };
   if (fx === effect) b.classList.add("on");
   fxBox.appendChild(b);
 });
@@ -544,6 +544,16 @@ playBtn.onclick = async () => {
 };
 document.getElementById("full").onclick = () => { document.body.classList.add("full"); resize(); };
 cv.onclick = () => { if (document.body.classList.contains("full")) { document.body.classList.remove("full"); resize(); } };
+
+// the browser can stop the sound when the page goes to the background, the screen locks or
+// another app takes the audio: start it again when the page is back or on the next tap
+function wake() { if (ctx && playing && ctx.state !== "running") ctx.resume().catch(() => {}); }
+document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
+window.addEventListener("pageshow", wake);
+document.addEventListener("pointerdown", wake, true);
+setInterval(() => {
+  if (ctx && playing && ctx.state !== "running") infoEl.textContent = "音が止まっています（画面をタップすると再開します）";
+}, 1000);
 
 loadWasm().then(() => { resize(); frame(); }).catch((e) => (infoEl.textContent = "viz.wasm を読み込めません: " + e));
 </script>
