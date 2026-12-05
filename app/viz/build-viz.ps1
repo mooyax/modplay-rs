@@ -11,5 +11,9 @@ $dist = Join-Path $here 'dist'
 New-Item -ItemType Directory -Force -Path (Join-Path $dist 'songs') | Out-Null
 Copy-Item 'target\wasm32-unknown-unknown\release\modplay_viz.wasm' (Join-Path $dist 'viz.wasm') -Force
 Copy-Item 'index.html' $dist -Force
-Get-ChildItem '..\songs' -Include *.mod,*.xm,*.it,*.s3m -Recurse | Where-Object { $_.Name -ne 'test-end.mod' } | Copy-Item -Destination (Join-Path $dist 'songs') -Force
+# the songs as base64 in JSON (the artifact host serves only web file types)
+Get-ChildItem '..\songs' -Include *.mod,*.xm,*.it,*.s3m -Recurse | Where-Object { $_.Name -ne 'test-end.mod' } | ForEach-Object {
+  $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+  Set-Content -Path (Join-Path $dist "songs\$($_.Name).json") -Value ('{"file":"' + $_.Name + '","base64":"' + $b64 + '"}') -NoNewline -Encoding ascii
+}
 Get-ChildItem $dist -Recurse | Select-Object FullName, Length
