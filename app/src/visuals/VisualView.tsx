@@ -100,7 +100,8 @@ export default function VisualView({ module, info, channels }: Props) {
   return (
     <View style={{ flex: 1, backgroundColor: "#000" }} onLayout={onLayout}>
       {size && (
-        <Canvas style={{ width: size.w, height: size.h }}>
+        // (fills the view whatever its size is now: a fixed size could spill over what is below)
+        <Canvas style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }}>
           {picture && <Picture picture={picture} />}
         </Canvas>
       )}

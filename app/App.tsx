@@ -202,8 +202,10 @@ export default function App() {
     const shot = async (name: string, wait: number) => {
       await sleep(wait);
       log(`MODPLAY_SHOT ${name}`);
-      await sleep(9000); // the CI takes the picture (its log reader can lag a few seconds)
+      await sleep(12000); // the CI takes the picture (its log reader can lag a few seconds)
     };
+    // (the iOS simulator's log reader starts slowly: give it time before the first picture)
+    await sleep(Platform.OS === "ios" ? 30000 : 3000);
     for (const lang of ["ja", "en"] as const) {
       const set = (o: Partial<Settings>) => setSettings({ ...base, lang, hideUnused: true, endAction: "repeat", ...o });
       set({ theme: "dark" });
@@ -218,8 +220,8 @@ export default function App() {
       await shot(`${lang}-2-bobs`, 7000);
       set({ theme: "dark" });
       setShotView("notes");
-      open(song("christodream.it"), true, b);
-      Modplay.playFrom(4); // into the full part of the song
+      open(song("av_momnt.xm"), true, b);
+      Modplay.playFrom(6); // into the full part of the song (32 channels)
       await shot(`${lang}-3-notes`, 8000);
       set({ theme: "dark", visual: "milk" });
       setShotView("visual");
