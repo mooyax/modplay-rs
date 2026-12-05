@@ -7,7 +7,7 @@ import type { LangSetting } from "./i18n";
 import type { ThemeName } from "./theme";
 import { BUNDLED, TEST_SONG, type BundledSong } from "./songs";
 
-export type View = "detail" | "notes" | "overview";
+export type View = "detail" | "notes" | "overview" | "visual";
 
 export type Settings = {
   lang: LangSetting;
@@ -20,6 +20,8 @@ export type Settings = {
   endAction: "next" | "repeat";
   /** play the songs of the list in a random order */
   shuffle: boolean;
+  /** the effect of the Visual view (a module id, src/visuals) */
+  visual: string;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -30,6 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
   stereo: 20,
   endAction: "next",
   shuffle: false,
+  visual: "copper",
 };
 
 const settingsFile = () => new File(Paths.document, "settings.json");
@@ -40,7 +43,7 @@ export function loadSettings(): Settings {
     if (f.exists) {
       const s: Settings = { ...DEFAULT_SETTINGS, ...JSON.parse(f.textSync()) };
       // "auto" (by the song's channel count) is gone: songs open in the view chosen
-      if (!["detail", "notes", "overview"].includes(s.firstView)) s.firstView = "detail";
+      if (!["detail", "notes", "overview", "visual"].includes(s.firstView)) s.firstView = "detail";
       // the DOS theme became MUI
       if ((s.theme as string) === "dos") s.theme = "mui";
       return s;

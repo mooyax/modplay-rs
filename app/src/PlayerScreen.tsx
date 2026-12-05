@@ -16,6 +16,9 @@ import * as Modplay from "../modules/modplay/src";
 import { INSTRUMENT_COLORS, MONO, frame } from "./theme";
 import { Chip, Icon, IconButton, Panel, useApp } from "./ui";
 import type { Settings, Song, View as ViewKind } from "./store";
+import VisualView from "./visuals/VisualView";
+import { resolveLang } from "./i18n";
+import { VISUALS, visualById } from "./visuals";
 
 const LINE = 20;
 const DETAIL_W = 82;
@@ -36,6 +39,8 @@ type Props = {
   onSeek: (order: number) => void;
   onToggleRepeat: () => void;
   onToggleShuffle: () => void;
+  /** picks the effect of the Visual view */
+  onVisual: (id: string) => void;
 };
 
 /** a channel's waveform: 40 points, -1..1 */
@@ -87,6 +92,8 @@ export default function PlayerScreen(p: Props) {
   // every song opens in the view set in the settings (the overview needs more than 4 channels)
   const firstView: ViewKind = p.settings.firstView === "overview" && chans.length <= 4 ? "detail" : p.settings.firstView;
   const [view, setView] = useState<ViewKind>(firstView);
+  const [full, setFull] = useState(false);
+  const [controls, setControls] = useState(true);
   useEffect(() => setView(firstView), [info]);
 
   const [status, setStatus] = useState<Modplay.Status | null>(null);
@@ -133,6 +140,11 @@ export default function PlayerScreen(p: Props) {
       const st = Modplay.status();
       if (!st) return;
       setStatus(st);
+      if (view === "visual") {
+        // (the visual view reads the song itself, every frame)
+        setVu(Modplay.vu());
+        return;
+      }
       // the overview shows mostly what was played (it scrolls up)
       const first = view === "overview" ? st.row - nRows + 6 : st.row - (nRows >> 1);
       const from = Math.max(0, first);
@@ -279,6 +291,7 @@ export default function PlayerScreen(p: Props) {
       <Chip label={t("detail")} on={view === "detail"} onPress={() => setView("detail")} />
       <Chip label={t("notes")} on={view === "notes"} onPress={() => setView("notes")} />
       {chans.length > 4 && <Chip label={t("overview")} on={view === "overview"} onPress={() => setView("overview")} />}
+      <Chip label={t("visual")} on={view === "visual"} onPress={() => setView("visual")} />
     </View>
   );
 
@@ -364,7 +377,50 @@ export default function PlayerScreen(p: Props) {
     </View>
   );
 
-  const patternBox = (
+  // the Visual view: the effect, with its choices along the bottom; a tap opens it full screen
+  const visualModule = visualById(p.settings.visual);
+  const lang = resolveLang(p.settings.lang);
+  const visualChoices = (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, padding: 8 }}>
+      {VISUALS.map((v) => (
+        <Chip key={v.id} label={v.name[lang]} on={v.id === visualModule.id} onPress={() => p.onVisual(v.id)} />
+      ))}
+    </View>
+  );
+  const visualBox = (
+    <View style={{ flex: 1, minHeight: 0, marginHorizontal: landscape ? 0 : 12, borderRadius: theme.radius, overflow: "hidden", backgroundColor: "#000" }}>
+      <Pressable style={{ flex: 1 }} onPress={() => setFull(true)} accessibilityLabel={t("visual")}>
+        {/* (not drawn behind the full-screen one) */}
+        {!full && <VisualView module={visualModule} info={info} channels={chans} />}
+      </Pressable>
+      <View style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>{visualChoices}</View>
+    </View>
+  );
+  // full screen: the effect alone; a tap shows / hides the controls over it
+  const fullVisual = (
+    <View style={{ flex: 1, backgroundColor: "#000" }}>
+      <Pressable style={{ flex: 1 }} onPress={() => setControls((c) => !c)}>
+        <VisualView module={visualModule} info={info} channels={chans} />
+      </Pressable>
+      {controls && (
+        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingBottom: landscape ? 8 : 30, paddingHorizontal: landscape ? 36 : 8, backgroundColor: "rgba(0,0,0,0.45)" }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 8, paddingTop: 8 }}>
+            {p.paused ? <IconButton name="play" label={t("play")} onPress={p.onPlay} size={44} primary /> : <IconButton name="pause" label={t("pause")} onPress={p.onPause} size={44} primary />}
+            <IconButton name="next" label={t("next")} onPress={p.onNext} size={40} />
+            <Text numberOfLines={1} style={{ flex: 1, color: "#fff", fontSize: 14, fontWeight: "700" }}>{info.title.trim() || p.song.file}</Text>
+            {landscape ? (
+              <Chip label={t("detail")} on={false} onPress={() => setView("detail")} />
+            ) : (
+              <Chip label={t("close")} on={false} onPress={() => setFull(false)} />
+            )}
+          </View>
+          {visualChoices}
+        </View>
+      )}
+    </View>
+  );
+
+  const patternBox = view === "visual" ? visualBox : (
     <View
       {...patPan.panHandlers}
       onLayout={(e) => setPatH(e.nativeEvent.layout.height)}
@@ -523,6 +579,9 @@ export default function PlayerScreen(p: Props) {
     </Modal>
   );
 
+  // on its side, the Visual view takes the whole screen
+  if (landscape && view === "visual") return fullVisual;
+
   if (landscape) {
     return (
       <View style={{ flex: 1, backgroundColor: theme.bg, paddingHorizontal: 44, paddingVertical: 8, gap: 4 }}>
@@ -557,6 +616,9 @@ export default function PlayerScreen(p: Props) {
       {transport}
       {sheetView}
       {infoView}
+      <Modal visible={full && view === "visual"} animationType="fade" supportedOrientations={["portrait", "landscape"]} statusBarTranslucent onRequestClose={() => setFull(false)}>
+        {full && fullVisual}
+      </Modal>
     </View>
   );
 }
