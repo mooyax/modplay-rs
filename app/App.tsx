@@ -12,7 +12,7 @@ import { File, Paths } from "expo-file-system";
 import * as DocumentPicker from "expo-document-picker";
 import * as Modplay from "./modules/modplay/src";
 import { resolveLang, translator } from "./src/i18n";
-import { THEMES } from "./src/theme";
+import { findTheme } from "./src/theme";
 import { Ctx } from "./src/ui";
 import {
   bundledSongs,
@@ -20,6 +20,8 @@ import {
   importedSongs,
   importFiles,
   importUri,
+  addTheme,
+  loadCustomThemes,
   loadPlaylists,
   loadSettings,
   removeImported,
@@ -87,8 +89,11 @@ async function selfTest(songs: Song[], end: Song): Promise<string | null> {
 
 export default function App() {
   const [settings, setSettingsState] = useState<Settings>(() => loadSettings());
-  const theme = THEMES[settings.theme] ?? THEMES.dark;
+  const [customThemes, setCustomThemes] = useState(() => loadCustomThemes());
+  const theme = findTheme(settings.theme, customThemes);
   const t = useMemo(() => translator(resolveLang(settings.lang)), [settings.lang]);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   const setSettings = useCallback((s: Settings) => {
     setSettingsState(s);
     saveSettings(s);
@@ -226,6 +231,21 @@ export default function App() {
   const openUrl = useCallback(
     async (url: string | null) => {
       if (!url || !/^(file|content):/.test(url)) return;
+      // a theme file: add it to the themes and use it
+      if (/\.(json|fptheme)$/i.test(decodeURIComponent(url))) {
+        try {
+          const r = addTheme(await new File(url).text());
+          if (typeof r === "string") setError(`${t("themeImportFailed")}: ${r}`);
+          else {
+            setCustomThemes(loadCustomThemes());
+            setSettings({ ...settingsRef.current, theme: r.id });
+            setScreen("settings");
+          }
+        } catch (e: any) {
+          setError(`${t("themeImportFailed")}: ${String(e?.message ?? e)}`);
+        }
+        return;
+      }
       const name = await importUri(url);
       // iOS copies the file into Documents/Inbox for us: that copy is no longer needed
       if (url.includes("/Inbox/")) {
@@ -292,7 +312,15 @@ export default function App() {
 
   let body;
   if (screen === "settings") {
-    body = <SettingsScreen settings={settings} onChange={setSettings} onBack={() => setScreen("library")} />;
+    body = (
+      <SettingsScreen
+        settings={settings}
+        onChange={setSettings}
+        onBack={() => setScreen("library")}
+        customThemes={customThemes}
+        onThemes={() => setCustomThemes(loadCustomThemes())}
+      />
+    );
   } else if (screen === "player" && current && info) {
     body = (
       <PlayerScreen

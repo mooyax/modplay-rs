@@ -4,14 +4,15 @@ import { Directory, File, Paths } from "expo-file-system";
 import { copyAsync } from "expo-file-system/legacy";
 import { Asset } from "expo-asset";
 import type { LangSetting } from "./i18n";
-import type { ThemeName } from "./theme";
+import { parseTheme, themeFile, type Theme } from "./theme";
 import { BUNDLED, TEST_SONG, type BundledSong } from "./songs";
 
 export type View = "detail" | "notes" | "overview" | "visual";
 
 export type Settings = {
   lang: LangSetting;
-  theme: ThemeName;
+  /** a theme id (built-in or imported) */
+  theme: string;
   /** the view each song opens in */
   firstView: View;
   hideUnused: boolean;
@@ -191,4 +192,49 @@ export function savePlaylists(p: Playlist[]) {
     if (!f.exists) f.create();
     f.write(JSON.stringify(p));
   } catch {}
+}
+
+// ---- themes from theme files (Documents/themes/<id>.json) ----
+
+const themesDir = () => new Directory(Paths.document, "themes");
+
+export function loadCustomThemes(): Theme[] {
+  const d = themesDir();
+  if (!d.exists) return [];
+  const out: Theme[] = [];
+  for (const f of d.list()) {
+    if (!(f instanceof File) || !f.name.endsWith(".json")) continue;
+    try {
+      const t = parseTheme(f.textSync());
+      if (typeof t !== "string") out.push(t);
+    } catch {}
+  }
+  return out.sort((a, b) => a.name.en.localeCompare(b.name.en));
+}
+
+/** Adds (or replaces) a theme from a theme file's text: the theme, or an error message. */
+export function addTheme(json: string): Theme | string {
+  const t = parseTheme(json);
+  if (typeof t === "string") return t;
+  const d = themesDir();
+  if (!d.exists) d.create();
+  const f = new File(d, `${t.id}.json`);
+  if (f.exists) f.delete();
+  f.create();
+  f.write(themeFile(t));
+  return t;
+}
+
+export function removeTheme(id: string) {
+  const f = new File(themesDir(), `${id}.json`);
+  if (f.exists) f.delete();
+}
+
+/** A theme as a file in the cache folder (to share). */
+export function themeToFile(t: Theme): string {
+  const f = new File(Paths.cache, `${t.id}.featherplay-theme.json`);
+  if (f.exists) f.delete();
+  f.create();
+  f.write(themeFile(t));
+  return f.uri;
 }

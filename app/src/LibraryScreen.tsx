@@ -52,7 +52,7 @@ export default function LibraryScreen(p: Props) {
   const [adding, setAdding] = useState<Song | null>(null);
   const [plMenu, setPlMenu] = useState<Playlist | null>(null);
   const [naming, setNaming] = useState<{ pl?: Playlist; addSong?: Song } | null>(null);
-  const light = theme.name === "light";
+  const light = theme.statusBar === "dark";
   const filter = p.filter;
   const list = songsOf(p.songs, p.playlists, filter);
   const shownPl = filter.startsWith("pl:") ? p.playlists.find((x) => `pl:${x.id}` === filter) : undefined;

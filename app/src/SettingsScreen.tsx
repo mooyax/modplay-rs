@@ -4,8 +4,13 @@ import { useState, type ReactNode } from "react";
 import * as Application from "expo-application";
 import * as Updates from "expo-updates";
 import { Linking, Pressable, ScrollView, Switch, Text, View } from "react-native";
-import { THEMES, MONO, frame, type ThemeName } from "./theme";
-import { IconButton, Panel, Segmented, useApp } from "./ui";
+import { BUILTIN_THEMES, MONO, findTheme, frame, type Theme } from "./theme";
+import { IconButton, Panel, Segmented, Sheet, SheetButton, useApp } from "./ui";
+import { resolveLang } from "./i18n";
+import * as DocumentPicker from "expo-document-picker";
+import * as Sharing from "expo-sharing";
+import { File } from "expo-file-system";
+import { addTheme, removeTheme, themeToFile } from "./store";
 import { BUNDLED } from "./songs";
 import { LICENSE } from "./license";
 import type { Settings } from "./store";
@@ -13,9 +18,17 @@ import type { Key } from "./i18n";
 
 const REPO = "https://github.com/mooyax/modplay-rs";
 
-type Props = { settings: Settings; onChange: (s: Settings) => void; onBack: () => void };
+type Props = {
+  settings: Settings;
+  onChange: (s: Settings) => void;
+  onBack: () => void;
+  /** themes from theme files */
+  customThemes: Theme[];
+  /** the theme files changed (read them again) */
+  onThemes: () => void;
+};
 
-export default function SettingsScreen({ settings, onChange, onBack }: Props) {
+export default function SettingsScreen({ settings, onChange, onBack, customThemes, onThemes }: Props) {
   const { theme, t } = useApp();
   const [page, setPage] = useState<"main" | "licenses" | "credits">("main");
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => onChange({ ...settings, [k]: v });
@@ -57,12 +70,31 @@ export default function SettingsScreen({ settings, onChange, onBack }: Props) {
   const when = (d: Date | null) => (d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}` : "");
   const running = !Updates.isEnabled ? t("otaOff") : Updates.isEmbeddedLaunch ? t("otaBuiltIn") : `${t("otaUpdate")} ${when(Updates.createdAt)}`;
 
-  const themeNames: { v: ThemeName; k: Key }[] = [
-    { v: "dark", k: "themeDark" },
-    { v: "amiga", k: "themeAmiga" },
-    { v: "mui", k: "themeMui" },
-    { v: "light", k: "themeLight" },
-  ];
+  // themes: the built-in ones and those from theme files; a theme file can be imported here
+  // (or opened with Featherplay from another app), and the current theme exported as one
+  const lang = resolveLang(settings.lang);
+  const allThemes = [...BUILTIN_THEMES, ...customThemes];
+  const [themeMenu, setThemeMenu] = useState<Theme | null>(null);
+  const [themeError, setThemeError] = useState("");
+  const importTheme = async () => {
+    setThemeError("");
+    const r = await DocumentPicker.getDocumentAsync({ type: ["application/json", "public.json", "*/*"], copyToCacheDirectory: true });
+    if (r.canceled || !r.assets?.[0]) return;
+    try {
+      const th = addTheme(await new File(r.assets[0].uri).text());
+      if (typeof th === "string") return setThemeError(`${t("themeImportFailed")}: ${th}`);
+      onThemes();
+      set("theme", th.id);
+    } catch (e: any) {
+      setThemeError(`${t("themeImportFailed")}: ${String(e?.message ?? e)}`);
+    }
+  };
+  const exportTheme = async () => {
+    let th = findTheme(settings.theme, customThemes);
+    // a built-in theme goes out as the start of a new one (its id is taken)
+    if (BUILTIN_THEMES.includes(th)) th = { ...th, id: `${th.id}-custom`, name: { ja: `${th.name.ja} カスタム`, en: `${th.name.en} custom` } };
+    await Sharing.shareAsync(themeToFile(th), { mimeType: "application/json", UTI: "public.json", dialogTitle: th.name[lang] });
+  };
 
   const main = (
     <View style={{ gap: 18 }}>
@@ -81,29 +113,33 @@ export default function SettingsScreen({ settings, onChange, onBack }: Props) {
       </Section>
 
       <Section label={t("theme")}>
-        <View style={{ flexDirection: "row", gap: 4, padding: 8 }}>
-          {themeNames.map(({ v, k }) => {
-            const th = THEMES[v];
-            const on = settings.theme === v;
+        <View style={{ flexDirection: "row", flexWrap: "wrap", padding: 8 }}>
+          {allThemes.map((th) => {
+            const on = settings.theme === th.id;
+            const custom = !BUILTIN_THEMES.includes(th);
             return (
               <Pressable
-                key={v}
+                key={th.id}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
-                accessibilityLabel={t(k)}
-                onPress={() => set("theme", v)}
-                style={{ flex: 1, padding: 5, gap: 6, borderRadius: theme.radius, borderWidth: 2, borderColor: on ? theme.acc : "transparent" }}
+                accessibilityLabel={th.name[lang]}
+                onPress={() => set("theme", th.id)}
+                onLongPress={custom ? () => setThemeMenu(th) : undefined}
+                style={{ width: "25%", padding: 5, gap: 6, borderRadius: theme.radius, borderWidth: 2, borderColor: on ? theme.acc : "transparent" }}
               >
                 <View style={{ height: 70, borderRadius: th.radius ? 8 : 0, backgroundColor: th.bg, padding: 8, gap: 5, ...frame(th) }}>
                   {[0.6, 0.85, 0.45, 0.7].map((w, i) => (
                     <View key={i} style={{ height: 5, width: `${w * 100}%`, borderRadius: th.radius ? 2 : 0, backgroundColor: i % 2 ? th.acc : th.note, opacity: i > 1 ? 0.6 : 1 }} />
                   ))}
                 </View>
-                <Text style={{ color: on ? theme.text : theme.dim, fontSize: 12, textAlign: "center" }}>{t(k)}</Text>
+                <Text numberOfLines={1} style={{ color: on ? theme.text : theme.dim, fontSize: 12, textAlign: "center" }}>{th.name[lang]}</Text>
               </Pressable>
             );
           })}
         </View>
+        {themeError !== "" && <Text style={{ color: theme.note, fontSize: 12, paddingHorizontal: 14, paddingBottom: 6 }}>{themeError}</Text>}
+        <Row label={t("themeImport")} onPress={importTheme} />
+        <Row label={t("themeExport")} onPress={exportTheme} last />
       </Section>
 
       <Section label={t("display")}>
@@ -165,6 +201,21 @@ export default function SettingsScreen({ settings, onChange, onBack }: Props) {
     </View>
   );
 
+  const themeSheet = themeMenu && (
+    <Sheet onClose={() => setThemeMenu(null)} title={themeMenu.name[lang] + (themeMenu.author ? ` · ${t("themeBy")} ${themeMenu.author}` : "")}>
+      <SheetButton
+        danger
+        label={t("themeRemove")}
+        onPress={() => {
+          removeTheme(themeMenu.id);
+          if (settings.theme === themeMenu.id) set("theme", "dark");
+          onThemes();
+          setThemeMenu(null);
+        }}
+      />
+    </Sheet>
+  );
+
   const credit = (name: string, url: string, what: string) => (
     <Text style={{ color: theme.dim, fontSize: 13, lineHeight: 20 }}>
       <Text style={{ color: theme.acc }} onPress={() => Linking.openURL(url)}>
@@ -216,6 +267,7 @@ export default function SettingsScreen({ settings, onChange, onBack }: Props) {
         <Text style={{ color: theme.text, fontSize: 22, fontWeight: "700", flexShrink: 1 }}>{title}</Text>
       </View>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>{page === "main" ? main : page === "licenses" ? licenses : credits}</ScrollView>
+      {themeSheet}
     </View>
   );
 }
