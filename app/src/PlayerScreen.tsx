@@ -191,6 +191,25 @@ export default function PlayerScreen(p: Props) {
     [chans.length, cols],
   );
 
+  // the pattern: drag it sideways to move through the channels (stops on a column)
+  const dragFrom = useRef(0);
+  const startRef = useRef(start);
+  startRef.current = start;
+  const patPan = useMemo(
+    () =>
+      PanResponder.create({
+        // take over from a column's tap once the finger clearly moves sideways
+        onMoveShouldSetPanResponderCapture: (_, g) => movable && Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy),
+        onPanResponderGrant: () => (dragFrom.current = startRef.current),
+        onPanResponderMove: (_, g) => {
+          const c = Math.round(dragFrom.current - g.dx / colW);
+          setWinStart(Math.max(0, Math.min(chans.length - cols, c)));
+        },
+        onPanResponderTerminationRequest: () => false,
+      }),
+    [movable, colW, chans.length, cols],
+  );
+
   const insColor = (n: number) => (n > 0 ? INSTRUMENT_COLORS[(n - 1) % INSTRUMENT_COLORS.length] : theme.faint);
 
   // ---------- pieces ----------
@@ -219,12 +238,10 @@ export default function PlayerScreen(p: Props) {
         </Text>
         <Text style={{ color: theme.dim, fontSize: 11, fontFamily: MONO }}>CH {chans[chans.length - 1] + 1}</Text>
       </View>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-      {movable && <StepArrow dir={-1} disabled={start === 0} onPress={() => setWinStart(Math.max(0, start - cols))} />}
       <View
         {...pan.panHandlers}
         onLayout={(e: LayoutChangeEvent) => (stripW.current = e.nativeEvent.layout.width)}
-        style={{ flex: 1, flexDirection: "row", gap: 2, padding: 4, height: 40, borderRadius: theme.radius ? 8 : 0, backgroundColor: theme.panel, ...frame(theme, "recessed") }}
+        style={{ flexDirection: "row", gap: 2, padding: 4, height: 40, borderRadius: theme.radius ? 8 : 0, backgroundColor: theme.panel, ...frame(theme, "recessed") }}
       >
         {chans.map((ch, i) => {
           const inWin = view === "overview" || (i >= start && i < start + cols);
@@ -235,7 +252,7 @@ export default function PlayerScreen(p: Props) {
           );
         })}
         {movable && (
-          // the frame: tinted, with a grip on each side, so it reads as something to drag
+          // the frame: which channels the pattern shows (drag the pattern, or the frame, to move it)
           <View
             pointerEvents="none"
             style={{
@@ -248,18 +265,9 @@ export default function PlayerScreen(p: Props) {
               borderColor: theme.acc,
               borderRadius: theme.radius ? 8 : 0,
               backgroundColor: theme.acc + "22",
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              paddingHorizontal: 2,
             }}
-          >
-            <View style={{ width: 4, height: 16, borderRadius: 2, backgroundColor: theme.acc }} />
-            <View style={{ width: 4, height: 16, borderRadius: 2, backgroundColor: theme.acc }} />
-          </View>
+          />
         )}
-      </View>
-      {movable && <StepArrow dir={1} disabled={start + cols >= chans.length} onPress={() => setWinStart(Math.min(chans.length - cols, start + cols))} />}
       </View>
     </View>
   );
@@ -356,6 +364,7 @@ export default function PlayerScreen(p: Props) {
 
   const patternBox = (
     <View
+      {...patPan.panHandlers}
       onLayout={(e) => setPatH(e.nativeEvent.layout.height)}
       style={{ flex: 1, minHeight: 0, marginHorizontal: landscape ? 0 : 12, borderRadius: theme.radius, backgroundColor: theme.patBg, ...frame(theme, "recessed"), paddingVertical: 6, overflow: "hidden" }}
     >
@@ -508,18 +517,3 @@ export default function PlayerScreen(p: Props) {
   );
 }
 
-/** ‹ / › beside the strip: moves the frame by a page of channels */
-function StepArrow({ dir, disabled, onPress }: { dir: -1 | 1; disabled: boolean; onPress: () => void }) {
-  const { theme, t } = useApp();
-  return (
-    <Pressable
-      accessibilityLabel={dir < 0 ? t("previous") : t("next")}
-      disabled={disabled}
-      onPress={onPress}
-      hitSlop={8}
-      style={{ width: 22, height: 40, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.25 : 1 }}
-    >
-      <Text style={{ color: theme.acc, fontSize: 26, fontWeight: "700", lineHeight: 30 }}>{dir < 0 ? "‹" : "›"}</Text>
-    </Pressable>
-  );
-}
