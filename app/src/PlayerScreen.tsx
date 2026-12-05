@@ -224,7 +224,7 @@ export default function PlayerScreen(p: Props) {
       <View
         {...pan.panHandlers}
         onLayout={(e: LayoutChangeEvent) => (stripW.current = e.nativeEvent.layout.width)}
-        style={{ flexDirection: "row", gap: 2, padding: 4, height: 40, borderRadius: theme.radius ? 8 : 0, backgroundColor: theme.panel, ...frame(theme, "recessed") }}
+        style={{ flex: 1, flexDirection: "row", gap: 2, padding: 4, height: 40, borderRadius: theme.radius ? 8 : 0, backgroundColor: theme.panel, ...frame(theme, "recessed") }}
       >
         {chans.map((ch, i) => {
           const inWin = view === "overview" || (i >= start && i < start + cols);
