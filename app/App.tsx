@@ -30,6 +30,7 @@ import {
   type Playlist,
   type Settings,
   type Song,
+  type View as ViewKind,
 } from "./src/store";
 import LibraryScreen, { type Filter } from "./src/LibraryScreen";
 import PlayerScreen from "./src/PlayerScreen";
@@ -37,6 +38,10 @@ import SettingsScreen from "./src/SettingsScreen";
 import { exportSong } from "./src/exportSong";
 
 const SELFTEST = process.env.EXPO_PUBLIC_MODPLAY_SELFTEST === "1";
+// screenshot builds (EXPO_PUBLIC_MODPLAY_SHOTS=1, .github/workflows/shots.yml) go through the
+// store screenshots by themselves, in Japanese then English, printing "MODPLAY_SHOT <name>"
+// when each is on screen (the CI takes the picture then)
+const SHOTS = process.env.EXPO_PUBLIC_MODPLAY_SHOTS === "1";
 
 /** the list's song ids in a random order, starting with `first` */
 function shuffled(ids: string[], first?: string): string[] {
@@ -52,7 +57,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function log(s: string) {
   // iOS release builds pass only errors to the system log, where the CI looks for the line
-  if (!__DEV__ && s.startsWith("MODPLAY_SELFTEST")) console.error(s);
+  if (!__DEV__ && (s.startsWith("MODPLAY_SELFTEST") || s.startsWith("MODPLAY_SHOT"))) console.error(s);
   else console.log(s);
 }
 
@@ -114,6 +119,9 @@ export default function App() {
     savePlaylists(p);
   }, []);
   const [filter, setFilter] = useState<Filter>("all");
+  // the screenshot run sets the player's view and full screen
+  const [shotView, setShotView] = useState<ViewKind | undefined>(undefined);
+  const [shotFull, setShotFull] = useState<boolean | undefined>(undefined);
   // what plays next: the list a song was opened from (song ids), and its shuffled order
   const queue = useRef<string[]>([]);
   const order = useRef<string[]>([]);
@@ -187,6 +195,49 @@ export default function App() {
     setPaused(true);
   }, []);
 
+  // the store screenshots (SHOTS builds only)
+  const shots = async (b: Song[]) => {
+    const song = (file: string) => b.find((x) => x.file === file) ?? b[0];
+    const base = settingsRef.current;
+    const shot = async (name: string, wait: number) => {
+      await sleep(wait);
+      log(`MODPLAY_SHOT ${name}`);
+      await sleep(3000); // the CI takes the picture
+    };
+    for (const lang of ["ja", "en"] as const) {
+      const set = (o: Partial<Settings>) => setSettings({ ...base, lang, hideUnused: true, endAction: "repeat", ...o });
+      set({ theme: "dark" });
+      setShotFull(false);
+      setShotView("detail");
+      open(song("drozerix_-_silicon_dancer.mod"), true, b);
+      setScreen("player");
+      await shot(`${lang}-1-detail`, 6000);
+      set({ theme: "dark", visual: "bobs" });
+      setShotView("visual");
+      open(song("crusaders.xm"), true, b);
+      await shot(`${lang}-2-bobs`, 7000);
+      set({ theme: "dark" });
+      setShotView("overview");
+      open(song("christodream.it"), true, b);
+      await shot(`${lang}-3-overview`, 6000);
+      set({ theme: "dark", visual: "milk" });
+      setShotView("visual");
+      open(song("drozerix_-_war_path.xm"), true, b);
+      setShotFull(true);
+      await shot(`${lang}-4-fullscreen`, 8000);
+      setShotFull(false);
+      set({ theme: "dark" });
+      setPlaylists([{ id: "shots", name: lang === "ja" ? "お気に入り" : "Favorites", songs: b.slice(0, 4).map((x) => x.id) }]);
+      setFilter("all");
+      setScreen("library");
+      await shot(`${lang}-5-library`, 3000);
+      set({ theme: "amiga" });
+      setScreen("settings");
+      await shot(`${lang}-6-settings`, 3000);
+    }
+    log("MODPLAY_SHOT done");
+  };
+
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -205,6 +256,7 @@ export default function App() {
           setBundled(b);
           setReady(true);
         }
+        if (SHOTS && alive) shots(b);
       } catch (e) {
         log(`MODPLAY_SELFTEST FAIL ${e}`);
         setError(String(e));
@@ -337,6 +389,8 @@ export default function App() {
         onSeek={(order) => Modplay.playFrom(order)}
         onToggleRepeat={() => setSettings({ ...settings, endAction: settings.endAction === "repeat" ? "next" : "repeat" })}
         onVisual={(id) => setSettings({ ...settings, visual: id })}
+        shotView={shotView}
+        shotFull={shotFull}
         onToggleShuffle={() => {
           if (!settings.shuffle) order.current = shuffled(queue.current, current.id);
           setSettings({ ...settings, shuffle: !settings.shuffle });

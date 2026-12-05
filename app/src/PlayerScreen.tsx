@@ -41,6 +41,9 @@ type Props = {
   onToggleShuffle: () => void;
   /** picks the effect of the Visual view */
   onVisual: (id: string) => void;
+  /** set by the screenshot run (App's SHOTS): the view to show, and full screen */
+  shotView?: ViewKind;
+  shotFull?: boolean;
 };
 
 /** a channel's waveform: 40 points, -1..1 */
@@ -93,6 +96,12 @@ export default function PlayerScreen(p: Props) {
   const firstView: ViewKind = p.settings.firstView === "overview" && chans.length <= 4 ? "detail" : p.settings.firstView;
   const [view, setView] = useState<ViewKind>(firstView);
   const [full, setFull] = useState(false);
+  useEffect(() => {
+    if (p.shotView) setView(p.shotView);
+  }, [p.shotView, info]);
+  useEffect(() => {
+    if (p.shotFull !== undefined) setFull(p.shotFull);
+  }, [p.shotFull]);
   // the controls over the full-screen visual: shown on a tap, fading out after a few seconds
   const [controls, setControls] = useState(true);
   const ctrlFade = useRef(new Animated.Value(1)).current;
