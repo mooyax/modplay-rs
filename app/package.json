@@ -8,7 +8,7 @@
     "ios": "expo run:ios"
   },
   "dependencies": {
-    "@shopify/react-native-skia": "^2.6.2",
+    "@shopify/react-native-skia": "2.6.2",
     "expo": "~57.0.33",
     "expo-application": "~57.0.3",
     "expo-asset": "~57.0.22",
