@@ -4,10 +4,11 @@
 # (build-native.ps1, then eas-build.ps1): the update is only sent to builds whose native part
 # matches (runtimeVersion: fingerprint), so an old build does not get code it cannot run.
 #
-#   powershell -ExecutionPolicy Bypass -File .\eas-update.ps1 "what changed"
-param([string]$Message = 'update')
+#   powershell -ExecutionPolicy Bypass -File .\eas-update.ps1 "what changed"              (preview builds)
+#   powershell -ExecutionPolicy Bypass -File .\eas-update.ps1 "what changed" production   (store / TestFlight builds)
+param([string]$Message = 'update', [string]$Channel = 'preview')
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $here
 $env:EAS_NO_VCS = '1'
-npx.cmd eas-cli update --channel preview --message $Message
+npx.cmd eas-cli update --channel $Channel --message $Message
