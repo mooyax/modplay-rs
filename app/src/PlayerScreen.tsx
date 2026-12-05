@@ -10,7 +10,7 @@
 // Channels the song never plays are left out (setting). Tapping a channel opens a sheet:
 // mute, solo, show it here.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Modal, PanResponder, Pressable, ScrollView, Text, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
+import { Animated, AppState, Modal, PanResponder, Pressable, ScrollView, Text, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import Svg, { Line, Polyline } from "react-native-svg";
 import * as Modplay from "../modules/modplay/src";
 import { INSTRUMENT_COLORS, MONO, frame } from "./theme";
@@ -93,8 +93,25 @@ export default function PlayerScreen(p: Props) {
   const firstView: ViewKind = p.settings.firstView === "overview" && chans.length <= 4 ? "detail" : p.settings.firstView;
   const [view, setView] = useState<ViewKind>(firstView);
   const [full, setFull] = useState(false);
+  // the controls over the full-screen visual: shown on a tap, fading out after a few seconds
   const [controls, setControls] = useState(true);
-  useEffect(() => setView(firstView), [info]);
+  const ctrlFade = useRef(new Animated.Value(1)).current;
+  const ctrlTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hideControls = () => {
+    if (ctrlTimer.current) clearTimeout(ctrlTimer.current);
+    Animated.timing(ctrlFade, { toValue: 0, duration: 400, useNativeDriver: true }).start(({ finished }) => finished && setControls(false));
+  };
+  const showControls = () => {
+    if (ctrlTimer.current) clearTimeout(ctrlTimer.current);
+    setControls(true);
+    Animated.timing(ctrlFade, { toValue: 1, duration: 200, useNativeDriver: true }).start();
+    ctrlTimer.current = setTimeout(hideControls, 3500);
+  };
+  useEffect(() => () => {
+    if (ctrlTimer.current) clearTimeout(ctrlTimer.current);
+  }, []);
+  // a new song keeps the view (Overview only while the song has more than 4 channels)
+  useEffect(() => setView((v) => (v === "overview" && chans.length <= 4 ? "detail" : v)), [info]);
 
   const [status, setStatus] = useState<Modplay.Status | null>(null);
   const [rows, setRows] = useState<{ first: number; cells: string[][] }>({ first: 0, cells: [] });
@@ -399,11 +416,15 @@ export default function PlayerScreen(p: Props) {
   // full screen: the effect alone; a tap shows / hides the controls over it
   const fullVisual = (
     <View style={{ flex: 1, backgroundColor: "#000" }}>
-      <Pressable style={{ flex: 1 }} onPress={() => setControls((c) => !c)}>
+      <Pressable style={{ flex: 1 }} onPress={() => (controls ? hideControls() : showControls())}>
         <VisualView module={visualModule} info={info} channels={chans} />
       </Pressable>
       {controls && (
-        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingBottom: landscape ? 8 : 30, paddingHorizontal: landscape ? 36 : 8, backgroundColor: "rgba(0,0,0,0.45)" }}>
+        <Animated.View
+          // touching the controls keeps them up a while longer
+          onTouchStart={showControls}
+          style={{ opacity: ctrlFade, position: "absolute", left: 0, right: 0, bottom: 0, paddingBottom: landscape ? 8 : 30, paddingHorizontal: landscape ? 36 : 8, backgroundColor: "rgba(0,0,0,0.45)" }}
+        >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 8, paddingTop: 8 }}>
             {p.paused ? <IconButton name="play" label={t("play")} onPress={p.onPlay} size={44} primary /> : <IconButton name="pause" label={t("pause")} onPress={p.onPause} size={44} primary />}
             <IconButton name="next" label={t("next")} onPress={p.onNext} size={40} />
@@ -415,10 +436,16 @@ export default function PlayerScreen(p: Props) {
             )}
           </View>
           {visualChoices}
-        </View>
+        </Animated.View>
       )}
     </View>
   );
+  // full screen opens with the controls up, then they fade
+  const fullOn = view === "visual" && (full || landscape);
+  useEffect(() => {
+    if (fullOn) showControls();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fullOn]);
 
   const patternBox = view === "visual" ? visualBox : (
     <View
