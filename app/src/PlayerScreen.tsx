@@ -408,7 +408,7 @@ export default function PlayerScreen(p: Props) {
   const lang = resolveLang(p.settings.lang);
   const visualChoices = (
     // one line that scrolls sideways (more effects to come)
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, padding: 8 }} style={{ flexGrow: 0 }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, padding: 8 }} style={{ flexGrow: 0, flexShrink: 0 }}>
       {VISUALS.map((v) => (
         <Chip key={v.id} label={v.name[lang]} on={v.id === visualModule.id} onPress={() => p.onVisual(v.id)} />
       ))}
