@@ -10,7 +10,7 @@ adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi s
 adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false
 adb install -r app/android/app/build/outputs/apk/release/app-release.apk
 adb logcat -c
-adb shell am start -n com.mooyax.featherplay/.MainActivity
+adb shell am start -n com.featherplay.app/.MainActivity
 mkdir -p app/shots
 taken=""
 for i in $(seq 1 300); do

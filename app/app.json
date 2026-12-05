@@ -14,7 +14,7 @@
     "backgroundColor": "#101418",
     "icon": "./assets/icon.png",
     "ios": {
-      "bundleIdentifier": "com.mooyax.featherplay",
+      "bundleIdentifier": "com.featherplay.app",
       "infoPlist": {
         "UIBackgroundModes": [
           "audio"
@@ -22,7 +22,7 @@
         "ITSAppUsesNonExemptEncryption": false,
         "UTImportedTypeDeclarations": [
           {
-            "UTTypeIdentifier": "com.mooyax.featherplay.mod",
+            "UTTypeIdentifier": "com.featherplay.app.mod",
             "UTTypeConformsTo": [
               "public.data",
               "public.audio"
@@ -39,7 +39,7 @@
             }
           },
           {
-            "UTTypeIdentifier": "com.mooyax.featherplay.xm",
+            "UTTypeIdentifier": "com.featherplay.app.xm",
             "UTTypeConformsTo": [
               "public.data",
               "public.audio"
@@ -56,7 +56,7 @@
             }
           },
           {
-            "UTTypeIdentifier": "com.mooyax.featherplay.it",
+            "UTTypeIdentifier": "com.featherplay.app.it",
             "UTTypeConformsTo": [
               "public.data",
               "public.audio"
@@ -73,7 +73,7 @@
             }
           },
           {
-            "UTTypeIdentifier": "com.mooyax.featherplay.s3m",
+            "UTTypeIdentifier": "com.featherplay.app.s3m",
             "UTTypeConformsTo": [
               "public.data",
               "public.audio"
@@ -96,10 +96,10 @@
             "CFBundleTypeRole": "Viewer",
             "LSHandlerRank": "Alternate",
             "LSItemContentTypes": [
-              "com.mooyax.featherplay.mod",
-              "com.mooyax.featherplay.xm",
-              "com.mooyax.featherplay.it",
-              "com.mooyax.featherplay.s3m"
+              "com.featherplay.app.mod",
+              "com.featherplay.app.xm",
+              "com.featherplay.app.it",
+              "com.featherplay.app.s3m"
             ]
           }
         ],
@@ -111,7 +111,7 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#071B3C"
       },
-      "package": "com.mooyax.featherplay",
+      "package": "com.featherplay.app",
       "intentFilters": [
         {
           "action": "VIEW",

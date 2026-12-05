@@ -80,7 +80,7 @@ jobs:
           script: |
             adb install -r app/android/app/build/outputs/apk/release/app-release.apk
             adb logcat -c
-            adb shell am start -n com.mooyax.featherplay/.MainActivity
+            adb shell am start -n com.featherplay.app/.MainActivity
             sleep 25
             adb logcat -d > logcat.txt; grep -E "MODPLAY|modplay|AndroidRuntime|FATAL" logcat.txt | head -60
             grep -q "MODPLAY_SELFTEST PASS" logcat.txt
@@ -134,7 +134,7 @@ jobs:
           sleep 5
           xcrun simctl spawn "$dev" log stream --style compact --predicate 'process == "Featherplay"' > sim.log 2>&1 &
           sleep 3
-          for i in 1 2 3; do xcrun simctl launch "$dev" com.mooyax.featherplay && break; sleep 10; done
+          for i in 1 2 3; do xcrun simctl launch "$dev" com.featherplay.app && break; sleep 10; done
           for i in $(seq 1 60); do grep -q "MODPLAY_SELFTEST" sim.log && break; sleep 2; done
           grep -E "MODPLAY_SELFTEST" sim.log || { grep -iE "exception|crash|fault|error" sim.log | head -40; tail -60 sim.log; } || true
           grep -q "MODPLAY_SELFTEST PASS" sim.log

@@ -19,7 +19,7 @@ xcrun simctl install "$dev" "$app"
 sleep 5
 xcrun simctl spawn "$dev" log stream --style compact --predicate 'process == "Featherplay"' > sim.log 2>&1 &
 sleep 3
-for i in 1 2 3; do xcrun simctl launch "$dev" com.mooyax.featherplay && break; sleep 10; done
+for i in 1 2 3; do xcrun simctl launch "$dev" com.featherplay.app && break; sleep 10; done
 mkdir -p ../shots
 taken=""
 for i in $(seq 1 300); do
