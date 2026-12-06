@@ -24,9 +24,6 @@
       "android": {
         "track": "alpha",
         "releaseStatus": "draft"
-      },
-      "ios": {
-        "ascAppId": "6843522620"
       }
     }
   }
