@@ -1,0 +1,180 @@
+# Featherplay visual presets (prototype)
+
+English | [日本語](visual-presets.ja.md)
+
+A visual preset is a visual written as **data (JSON)**. Unlike a module written in code ([visual-modules.md](visual-modules.md)), it contains no program. The app's layers do the heavy work (trails, glowing balls, 3-D points); a preset only says which layers to stack, with which values. Values can be short **expressions** of the song's state.
+
+> This is a prototype; the format may still change. For now there are only the three presets in the app (`app/src/visuals/presets/`); loading them from files comes later.
+
+## Example
+
+```json
+{
+  "featherplayVisual": 1,
+  "id": "my-copper",
+  "name": { "ja": "わたしのコッパー", "en": "My copper" },
+  "author": "you",
+  "license": "CC0-1.0",
+  "layers": [
+    { "type": "clear", "color": "#000000" },
+    {
+      "type": "perChannel",
+      "shape": "bar",
+      "y": "0.5 + sin(time*(0.9 + i*0.13) + i*0.8)*0.36",
+      "size": "0.6 + vu*0.9 + flash*0.6",
+      "alpha": "0.25 + vu*0.75 + flash*0.3",
+      "line": "0.5 + flash*0.5",
+      "color": "instrument"
+    }
+  ]
+}
+```
+
+The app has the copper bars, the MilkDrop style and the vector bobs rewritten as presets (`copper.json`, `milk.json`, `bobs.json`). A test checks that they draw **exactly the same** as the code versions (`app/tests/visual-presets/run.js`).
+
+## The file
+
+| Field | Contents |
+|---|---|
+| `featherplayVisual` | always `1` |
+| `id` | optional; a-z, digits, `.` `_` `-` (up to 64) |
+| `name` | a text, or `{ "ja": …, "en": … }` |
+| `author`, `license` | optional, for sharing |
+| `vars` | optional; variables kept from frame to frame (below) |
+| `layers` | the layers, drawn in order (up to 16) |
+
+An unknown field is an error when the preset is loaded (so a misspelling shows). Errors name the place, such as `layers[1].shapes[0].x`.
+
+## Expressions
+
+A number field takes a number or an expression (a text). An expression is read once, when the preset is loaded, and calculated every frame. It can only calculate: no strings, loops, assignment, or access to anything else.
+
+- Operators: `+ - * / %`, comparisons `< > <= >= == !=` (1 when true), `&& || !`, `condition ? a : b`, brackets
+- Functions: `sin cos tan asin acos atan atan2 sqrt cbrt abs floor ceil round sign exp log pow min max mod fract clamp mix step smoothstep if`
+  - `mod(a, b)` is a remainder that is never negative (`mod(-1, 4)` is 3)
+  - `if(condition, a, b)`, `clamp(x, lo, hi)`, `mix(a, b, t)`, `step(edge, x)`, `smoothstep(e0, e1, x)`
+- Constants: `pi`, `tau` (2π)
+- Dividing by 0 gives 0, and so does a result that is not a number (such as `sqrt(-1)`)
+
+### Values everywhere
+
+| Name | Contents |
+|---|---|
+| `time` | seconds since the view started |
+| `dt` | seconds since the last frame |
+| `energy` | the song's overall level, smoothed, 0..1 |
+| `channels` | how many channels sound in this song |
+| `order`, `row` | the song position and the pattern row |
+| `notes` | how many notes started in this frame |
+| `lowNote` | 1 when a low note (below E-3) started |
+| `w`, `h` | the view's size in points |
+| names in `vars` | your own variables |
+
+### Values of a channel (`perChannel` expressions, and `spread` / `size` of `points`)
+
+| Name | Contents |
+|---|---|
+| `i` | the channel's place in the list (from 0) |
+| `ch` | the channel number |
+| `vu` | the channel's level, 0..1 |
+| `flash` | 1 when the channel plays a note, then falling every frame |
+| `ins` | the instrument heard last |
+| `pitch` | the last note's pitch in semitones (C-0 is 0) |
+
+## Variables (`vars`)
+
+```json
+"vars": {
+  "turn": { "add": "0.006 + energy*0.05" },
+  "pulse": { "set": "energy > 0.6 ? 1 : pulse*0.9", "init": 0 }
+}
+```
+
+- `add`: added every frame (an angle that keeps turning, for example)
+- `set`: replaced every frame (may use its own last value)
+- `init`: the first value (0 if left out)
+
+Variables are calculated at the start of each frame, in the order written; up to 32.
+
+## Layers
+
+### `clear`: fill the view
+
+| Field | Contents |
+|---|---|
+| `color` | the colour (black if left out) |
+
+### `fade`: paint thinly over the last frame, for trails
+
+| Field | Contents |
+|---|---|
+| `alpha` | how strongly, 0..1 (expression) |
+| `color` | the colour (black if left out) |
+
+### `feedback`: the last picture, zoomed and turned (the MilkDrop melt)
+
+Draws its own `layers` on a smaller surface that keeps the last frame; every frame it draws that frame zoomed and turned, then its layers on top.
+
+| Field | Contents |
+|---|---|
+| `zoom` | zoom per frame (expression, e.g. `1.03 + energy*0.05`) |
+| `rotate` | turn per frame in radians (expression) |
+| `keep` | how much of the last picture stays, 0..1 (default 0.93) |
+| `fade` | black painted over each frame (default 0.06) |
+| `resolution` | pixels on the surface's long side (64–1024, default 480) |
+| `layers` | the layers inside (no `feedback` inside a `feedback`) |
+
+### `perChannel`: one thing per channel
+
+`shape: "bar"`: a band of light across the view (copper bars)
+
+| Field | Contents |
+|---|---|
+| `y` | where the band is, 0..1 from the top (expression) |
+| `size` | its thickness, times the basic thickness (expression) |
+| `alpha` | how strong (expression) |
+| `line` | strength of the white line in the middle (0 for none; expression) |
+| `color` | `"instrument"` (the instrument's colour) or `"#rrggbb"` |
+| `flash` | `{ "decay": 0.9 }`: how `flash` falls (multiplied by this every frame) |
+
+`shape: "ring"`: the channel's waveform drawn as part of a ring (the ring is shared out between the channels)
+
+| Field | Contents |
+|---|---|
+| `radius` | the ring's radius, part of the view's short side (expression) |
+| `angle` | the ring's turn in radians (expression) |
+| `amp` | the wave's size, part of the radius (default 0.7) |
+| `alpha`, `width`, `color`, `flash` | strength, line width, colour, how `flash` falls |
+
+### `points`: a 3-D cloud of glowing balls (vector bobs)
+
+Places `count` points in one of the `shapes`; on a new song position (order) the cloud morphs smoothly into another shape. Each point belongs to a channel and bursts outward on its notes. Points further back are smaller and dimmer and are drawn first.
+
+| Field | Contents |
+|---|---|
+| `count` | number of points (up to 512, default 96) |
+| `channel` | the channel of point `i`, as a place in the list of channels that sound (default `mod(i, channels)`) |
+| `shapes` | the shapes (up to 16, below) |
+| `morph` | `{ "on": "order" or "none", "pick": "random" or "next", "speed": expression }`: when to change shape, how to pick the next, how fast (part of the way per frame) |
+| `flash` | `{ "decay": 0.86 }` |
+| `spread` | how far points move outward (per channel, e.g. `1 + flash*0.45`) |
+| `rotate` | `{ "y": expression, "x": expression }`: angles round the vertical and horizontal axes, in radians, applied in that order |
+| `radius` | the cloud's size, part of the view's short side (expression) |
+| `size` | the balls' size (per channel, expression) |
+| `color` | `"instrument"` or `"#rrggbb"` |
+| `sprite` | the ball's picture; only `"glow"` for now |
+
+A shape (one of `shapes`):
+
+```json
+{ "name": "knot",
+  "let": { "u": "i/n*6.283", "r": "1 + 0.45*cos(3*u)" },
+  "x": "r*cos(2*u)*0.75", "y": "r*sin(2*u)*0.75", "z": "0.45*sin(3*u)" }
+```
+
+- `x`, `y`, `z`: where point `i` (from 0) goes, about -1..1; `n` is the number of points. The values everywhere (`time` and so on) can be used too
+- `let`: names for steps of the calculation (up to 16); a later `let` can use earlier ones
+
+## Limits
+
+16 layers, 32 variables, 16 shapes, 16 `let`s, 512 points, 1000 characters per expression.

@@ -1,0 +1,52 @@
+// A stand-in for @shopify/react-native-skia that records every drawing call.
+let imgId = 0;
+const r6 = (v) => (typeof v === "number" ? Math.round(v * 1e6) / 1e6 : v);
+const clean = (v) => JSON.parse(JSON.stringify(v, (k, x) => r6(x)));
+function Paint() {
+  const st = { color: null, alpha: 1, shader: null, style: 0, width: 0, aa: false };
+  return {
+    _st: st,
+    setColor(c) { st.color = c; }, setAlphaf(a) { st.alpha = a; }, setShader(s) { st.shader = s; },
+    setStyle(s) { st.style = s; }, setStrokeWidth(w) { st.width = w; }, setAntiAlias(a) { st.aa = a; },
+  };
+}
+function Canvas(log, tag) {
+  const L = (op, ...a) => log.push(clean([tag, op, ...a.map((x) => (x && x._st ? { ...x._st } : x))]));
+  return {
+    drawColor: (c) => L("drawColor", c),
+    drawRect: (r, p) => L("drawRect", r, p),
+    drawImage: (img, x, y, p) => L("drawImage", img, x, y, p),
+    drawImageRect: (img, s, d, p) => L("drawImageRect", img, s, d, p),
+    drawPath: (path, p) => L("drawPath", path.ops, p),
+    save: () => L("save"), restore: () => L("restore"),
+    translate: (x, y) => L("translate", x, y), rotate: (a, x, y) => L("rotate", a, x, y), scale: (x, y) => L("scale", x, y),
+  };
+}
+let surfaceLog = null, surfaceN = 0;
+const Skia = {
+  Paint,
+  Color: (c) => c,
+  XYWHRect: (x, y, w, h) => ({ x, y, w, h }),
+  Shader: {
+    MakeLinearGradient: (a, b, cols, pos, tm) => ({ lin: [a, b, cols, pos, tm] }),
+    MakeRadialGradient: (c, r, cols, pos, tm) => ({ rad: [c, r, cols, pos, tm] }),
+  },
+  Surface: {
+    Make: (w, h) => {
+      const tag = "S" + w + "x" + h;
+      const log = surfaceLog;
+      // sprite surfaces (64x64) are made lazily in a different order by the two versions;
+      // their content is checked by the sprite's identity instead
+      const quiet = w === 64 && h === 64;
+      return {
+        getCanvas: () => Canvas(quiet ? [] : log, tag),
+        flush() {},
+        makeImageSnapshot: () => (quiet ? "sprite" : "img"),
+      };
+    },
+  },
+  Path: { Make: () => { const ops = []; return { ops, moveTo: (x, y) => ops.push(["M", x, y]), lineTo: (x, y) => ops.push(["L", x, y]) }; } },
+  FontMgr: { System: () => ({ matchFamilyStyle: () => null }) },
+  Font: () => ({ getGlyphIDs: () => [0] }),
+};
+module.exports = { Skia, TileMode: { Clamp: 0 }, PaintStyle: { Fill: 0, Stroke: 1 }, Canvas, setSurfaceLog: (l) => (surfaceLog = l) };

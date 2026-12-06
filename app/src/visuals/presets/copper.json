@@ -1,0 +1,20 @@
+{
+  "featherplayVisual": 1,
+  "id": "copper-json",
+  "name": { "ja": "コッパーバー（JSON）", "en": "Copper bars (JSON)" },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "layers": [
+    { "type": "clear", "color": "#000000" },
+    {
+      "type": "perChannel",
+      "shape": "bar",
+      "flash": { "decay": 0.9 },
+      "y": "0.5 + sin(time*(0.9 + i*0.13) + i*0.8)*0.36",
+      "size": "0.6 + vu*0.9 + flash*0.6",
+      "alpha": "0.25 + vu*0.75 + flash*0.3",
+      "line": "0.5 + flash*0.5",
+      "color": "instrument"
+    }
+  ]
+}

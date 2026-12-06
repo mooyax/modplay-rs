@@ -55,6 +55,7 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npx tsc --noEmit -p .
+          node tests/visual-presets/run.js
           npx expo prebuild -p android --no-install
       - name: Release APK
         working-directory: app/android

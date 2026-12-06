@@ -1,0 +1,32 @@
+{
+  "featherplayVisual": 1,
+  "id": "milk-json",
+  "name": { "ja": "MilkDrop 風（JSON）", "en": "MilkDrop style (JSON)" },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "vars": {
+    "spin": { "add": "0.004 + energy*0.03 + notes*0.004" }
+  },
+  "layers": [
+    {
+      "type": "feedback",
+      "zoom": "1.03 + energy*0.05",
+      "rotate": "0.01 + energy*0.03",
+      "keep": 0.93,
+      "fade": 0.06,
+      "resolution": 480,
+      "layers": [
+        {
+          "type": "perChannel",
+          "shape": "ring",
+          "radius": "0.18 + energy*0.12",
+          "angle": "spin",
+          "amp": 0.7,
+          "alpha": "0.4 + vu*0.6",
+          "width": 2,
+          "color": "instrument"
+        }
+      ]
+    }
+  ]
+}
