@@ -162,6 +162,13 @@ libxmp のテスト用 IT 114 ファイルで、107 ファイルは再生位置�
 
 MilkyTracker 付属の実曲 5 曲で、再生位置は完全一致、音量比 0.99〜1.01 です。FT2 の細かい挙動のテスト曲で libopenmpt と結果が違う場合は、ft2-clone（実機 FT2）の挙動を正としています。OpenMPT 独自の拡張（ステレオサンプル、逆再生など）には対応していません。
 
+## Featherplay（スマートフォンアプリ）
+
+[`app/`](app/) は、これらのエンジンで作った、iOS / Android 向けの無料のトラッカー曲プレイヤー Featherplay です。プレイヤー本体に手を入れずに広げられます。
+
+- [ビジュアルモジュール](app/docs/visual-modules.ja.md)：「ビジュアル」の演出
+- [テーマファイル](app/docs/theme-files.ja.md)：色や枠。だれでも作れる JSON ファイル
+
 ## 未対応のもの
 
 - PowerPacker（PP20）・XPK で圧縮された MOD の展開（`pt2_pp_unpack.c` / `pt2_xpk_unpack.c`）

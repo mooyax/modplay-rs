@@ -1,0 +1,23 @@
+{
+  "featherplayTheme": 1,
+  "id": "sunset",
+  "name": { "ja": "夕焼け", "en": "Sunset" },
+  "author": "mooyax",
+  "bg": "#1B1024",
+  "panel": "#26172F",
+  "panel2": "#311D3B",
+  "text": "#FBEFE6",
+  "dim": "#C9A9B8",
+  "faint": "#5A3C5E",
+  "acc": "#FF8A5B",
+  "note": "#FFD27A",
+  "onAcc": "#1B1024",
+  "patBg": "#140B1A",
+  "rowNow": "#4A2A44",
+  "rowBeat": "#1F1229",
+  "chipOn": "#4A2A44",
+  "radius": 10,
+  "border": 0,
+  "borderColor": "transparent",
+  "statusBar": "light"
+}
