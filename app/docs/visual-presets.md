@@ -7,7 +7,7 @@ A visual preset is a visual written as **data (JSON)**. Unlike a module written 
 ## Using presets
 
 - **Import:** in the settings, "Visual presets" → "Import a preset" and pick the file, or open the file with Featherplay from the Files app or another app. An imported preset is added after the built-in effects of the Visual view
-- **Built-in presets:** the copper bars, the MilkDrop style and the vector bobs are presets themselves. Export one from the settings list as the start of your own
+- **Built-in presets:** the copper bars, the MilkDrop style, the vector bobs and the pattern rain are presets themselves. Export one from the settings list as the start of your own
 - **Export / remove:** long-press a preset in the settings list (or tap "⋯"); a built-in one can only be exported
 - **Sharing:** pass the exported file on by mail, GitHub and so on; the app has no place for sharing inside it
 
@@ -37,7 +37,7 @@ A visual preset is a visual written as **data (JSON)**. Unlike a module written 
 }
 ```
 
-The built-in presets are the copper bars, the MilkDrop style and the vector bobs ([`copper.json`](../src/visuals/presets/copper.json), [`milk.json`](../src/visuals/presets/milk.json), [`bobs.json`](../src/visuals/presets/bobs.json)). A test checks that they draw **exactly the same** as the code versions they replaced (`copper.ts` and so on) (`app/tests/visual-presets/run.js`).
+The built-in presets are the copper bars, the MilkDrop style, the vector bobs and the pattern rain ([`copper.json`](../src/visuals/presets/copper.json), [`milk.json`](../src/visuals/presets/milk.json), [`bobs.json`](../src/visuals/presets/bobs.json)). A test checks that they draw **exactly the same** as the code versions they replaced (`copper.ts` and so on) (`app/tests/visual-presets/run.js`).
 
 ## The file
 
@@ -181,6 +181,24 @@ A shape (one of `shapes`):
 
 - `x`, `y`, `z`: where point `i` (from 0) goes, about -1..1; `n` is the number of points. The values everywhere (`time` and so on) can be used too
 - `let`: names for steps of the calculation (up to 16); a later `let` can use earlier ones
+
+### `rain`: falling glyphs (the pattern rain)
+
+Splits the view into columns that belong to the channels and drops glyphs down them: a bright head and a trail behind it. The glyphs are the channel's own pattern text (notes, instruments, effects) mixed with a pool of characters (katakana by default). A note sends fresh drops down its channel's columns, lit up. It keeps its trails on a surface of its own, so it cannot be inside a `feedback`.
+
+| Field | Contents |
+|---|---|
+| `size` | glyph size in points (expression of `w`, `h`; default `max(12, round(min(w, h) / 34))`) |
+| `chars` | the pool: `"kana"` (katakana, or hex digits if the font has none), `"hex"`, or the characters themselves (up to 400) |
+| `mix` | how often the pattern's own text is used, 0..1 (default 0.55) |
+| `fade` | black painted over every frame (default 0.09; smaller = longer trails) |
+| `speed` | rows fallen per frame (per column; `rand` = the column's random 0..1, `hot` = how lit, 1 → 0, `i`, `ch` too; default `(0.6 + rand + energy*3 + hot*1.5) * 0.18`) |
+| `noteChance` | chance that a note drops into each of its channel's columns (default 0.5) |
+| `restartAbove` | a drop lower than this part of the view starts again from the top (default 0.3) |
+| `cool` | `hot` is multiplied by this every frame (default 0.97) |
+| `hotOver` | while `hot` is above this, the lit colours are used (default 0.3) |
+| `trail`, `head` | the usual trail and head colours (default `#22d36b`, `#c8ffd8`) |
+| `hotTrail`, `hotHead` | trail and head while lit (default `"instrument"`, `#ffffff`) |
 
 ## Limits
 

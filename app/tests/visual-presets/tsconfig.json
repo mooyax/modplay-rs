@@ -13,6 +13,7 @@
     "../../src/visuals/preset/preset.ts",
     "../../src/visuals/bobs.ts",
     "../../src/visuals/copper.ts",
-    "../../src/visuals/milk.ts"
+    "../../src/visuals/milk.ts",
+    "../../src/visuals/rain.ts"
   ]
 }

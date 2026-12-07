@@ -3,30 +3,9 @@
 // (notes, instruments, effects) mixed with katakana. A note sends fresh drops down its
 // channel's columns, their heads in the instrument's colour. Drawn on a CPU surface that
 // keeps the trails.
-import { Skia, type SkFont } from "@shopify/react-native-skia";
-import { Platform } from "react-native";
+import { Skia } from "@shopify/react-native-skia";
+import { HEX, KANA, pickFont } from "./glyphs";
 import { insColor, type VisualModule } from "./types";
-
-const KANA = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ";
-const HEX = "0123456789ABCDEF-#";
-
-/** a system font with katakana if there is one (else the glyphs are tracker text only) */
-function pickFont(size: number): { font: SkFont; kana: boolean } {
-  const mgr = Skia.FontMgr.System();
-  const families = Platform.OS === "ios" ? ["Hiragino Sans", "Menlo"] : ["Noto Sans CJK JP", "sans-serif", "monospace"];
-  for (const fam of families) {
-    try {
-      const tf = mgr.matchFamilyStyle(fam, { weight: 400 });
-      if (!tf) continue;
-      const font = Skia.Font(tf, size);
-      const kana = (font.getGlyphIDs("ｱ")[0] ?? 0) !== 0;
-      if (kana || fam === families[families.length - 1]) return { font, kana };
-    } catch {
-      // try the next one
-    }
-  }
-  return { font: Skia.Font(undefined, size), kana: false };
-}
 
 export const rain: VisualModule = {
   id: "rain",

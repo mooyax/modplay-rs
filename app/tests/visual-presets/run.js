@@ -17,7 +17,11 @@ const out = (p) => path.join(outDir, p);
 const Module = require("module");
 const fake = require(path.join(here, "fake-skia.js"));
 const orig = Module._resolveFilename;
-Module._resolveFilename = function (req, ...a) { return req === "@shopify/react-native-skia" ? path.join(here, "fake-skia.js") : orig.call(this, req, ...a); };
+Module._resolveFilename = function (req, ...a) {
+  if (req === "@shopify/react-native-skia") return path.join(here, "fake-skia.js");
+  if (req === "react-native") return path.join(here, "fake-react-native.js");
+  return orig.call(this, req, ...a);
+};
 const { loadPreset, PresetError } = require(out("visuals/preset/preset.js"));
 const { compile } = require(out("visuals/preset/expr.js"));
 const assert = require("assert");
@@ -66,7 +70,7 @@ function frames(n, chans) {
       scopes[ch] = Array.from({ length: 40 }, (_, j) => Math.sin(j * 0.3 + t * 0.2 + i));
       instrument[ch] = 1 + ((i + Math.floor(t / 20)) % 5);
     });
-    out.push({ time: t / 60, notes, vu, scopes, instrument, rows: [], energy: 0.5 + 0.5 * Math.sin(t * 0.05), channels: chans, order, row: t % 64, title: "t" });
+    out.push({ time: t / 60, notes, vu, scopes, instrument, rows: [chans.map(() => ""), []].map((_, k) => { const cells = []; chans.forEach((ch, i) => (cells[ch] = (t + i + k) % 3 ? `C-${(t + i) % 9} 0${(i + k) % 9} A0${t % 10}` : "--- .. ...")); return cells; }), energy: 0.5 + 0.5 * Math.sin(t * 0.05), channels: chans, order, row: t % 64, title: "t" });
   }
   return out;
 }
@@ -84,6 +88,7 @@ const cases = [
   ["copper", require(out("visuals/copper.js")).copper, "copper.json"],
   ["bobs", require(out("visuals/bobs.js")).bobs, "bobs.json"],
   ["milk", require(out("visuals/milk.js")).milk, "milk.json"],
+  ["rain", require(out("visuals/rain.js")).rain, "rain.json"],
 ];
 for (const [name, ts, file] of cases) {
   const js = loadPreset(P(file));

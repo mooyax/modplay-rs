@@ -18,6 +18,7 @@ function Canvas(log, tag) {
     drawImage: (img, x, y, p) => L("drawImage", img, x, y, p),
     drawImageRect: (img, s, d, p) => L("drawImageRect", img, s, d, p),
     drawPath: (path, p) => L("drawPath", path.ops, p),
+    drawText: (t, x, y, p, font) => L("drawText", t, x, y, p, font && font.size),
     save: () => L("save"), restore: () => L("restore"),
     translate: (x, y) => L("translate", x, y), rotate: (a, x, y) => L("rotate", a, x, y), scale: (x, y) => L("scale", x, y),
   };
@@ -46,7 +47,8 @@ const Skia = {
     },
   },
   Path: { Make: () => { const ops = []; return { ops, moveTo: (x, y) => ops.push(["M", x, y]), lineTo: (x, y) => ops.push(["L", x, y]) }; } },
-  FontMgr: { System: () => ({ matchFamilyStyle: () => null }) },
-  Font: () => ({ getGlyphIDs: () => [0] }),
+  // one family has katakana (so both the kana pool and the fallback are exercised by name)
+  FontMgr: { System: () => ({ matchFamilyStyle: (fam) => ({ fam }) }) },
+  Font: (tf, size) => ({ size, getGlyphIDs: () => [tf && tf.fam === "Hiragino Sans" ? 7 : 0] }),
 };
 module.exports = { Skia, TileMode: { Clamp: 0 }, PaintStyle: { Fill: 0, Stroke: 1 }, Canvas, setSurfaceLog: (l) => (surfaceLog = l) };

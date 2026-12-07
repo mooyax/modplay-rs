@@ -4,6 +4,7 @@
 // work (feedback, sprites, 3-D points) is done by the layers here, so a preset only
 // describes, and loading one can never run code. See docs/visual-presets.md for the format.
 import { PaintStyle, Skia, TileMode, type SkCanvas, type SkImage } from "@shopify/react-native-skia";
+import { HEX, KANA, pickFont } from "../glyphs";
 import { insColor, type VisualFrame, type VisualModule, type VisualSize, type VisualState } from "../types";
 import { compile, ExprError, type Fn, type Scope } from "./expr";
 
@@ -372,6 +373,101 @@ function pointsLayer(r: Reader, o: Json, path: string): Layer {
   };
 }
 
+/**
+ * Falling glyphs, Matrix style: columns that belong to the channels, a bright head and a fading
+ * trail. The glyphs are the channel's own pattern text mixed with a pool of characters
+ * (katakana by default); a note sends fresh drops down its channel's columns, lit in the
+ * instrument's colour. It keeps its trails on a surface of its own (so it cannot be inside a
+ * feedback layer).
+ */
+function rainLayer(r: Reader, o: Json, path: string, size: VisualSize, depth: number): Layer {
+  if (depth > 0) throw new PresetError(path, "a rain layer cannot be inside a feedback layer");
+  r.keys(o, path, ["type", "size", "chars", "mix", "fade", "speed", "noteChance", "restartAbove", "cool", "hotOver", "trail", "head", "hotTrail", "hotHead"]);
+  const COL = ["rand", "hot", "i", "ch"];
+  const sizeFn = r.expr(o.size, `${path}.size`, [], "max(12, round(min(w, h) / 34))");
+  if (o.chars !== undefined && (typeof o.chars !== "string" || !o.chars.length || o.chars.length > 400)) throw new PresetError(`${path}.chars`, 'expected "kana", "hex" or the characters to use (up to 400)');
+  const charsSpec = (o.chars as string | undefined) ?? "kana";
+  const mix = r.num(o.mix, `${path}.mix`, 0.55, 0, 1);
+  const fadeA = r.num(o.fade, `${path}.fade`, 0.09, 0, 1);
+  const speed = r.expr(o.speed, `${path}.speed`, COL, "(0.6 + rand + energy*3 + hot*1.5) * 0.18");
+  const noteChance = r.num(o.noteChance, `${path}.noteChance`, 0.5, 0, 1);
+  const restartAbove = r.num(o.restartAbove, `${path}.restartAbove`, 0.3, 0, 1);
+  const cool = r.num(o.cool, `${path}.cool`, 0.97, 0, 1);
+  const hotOver = r.num(o.hotOver, `${path}.hotOver`, 0.3, 0, 1);
+  const trailCol = r.color(o.trail, `${path}.trail`, "#22d36b");
+  const headCol = r.color(o.head, `${path}.head`, "#c8ffd8");
+  const hotTrail = r.color(o.hotTrail, `${path}.hotTrail`, "instrument");
+  const hotHead = r.color(o.hotHead, `${path}.hotHead`, "#ffffff");
+
+  const { w, h } = size;
+  const k = Math.min(size.scale, 2);
+  const sw = Math.max(1, Math.round(w * k)), sh = Math.max(1, Math.round(h * k));
+  const surface = Skia.Surface.Make(sw, sh);
+  const z = Math.max(1, sizeFn({ w, h })) * k;
+  const { font, kana } = pickFont(z);
+  const pool = charsSpec === "kana" ? (kana ? KANA : HEX) : charsSpec === "hex" ? HEX : charsSpec;
+  const text: string[] = [];
+  type Col = { ch: number; y: number; rand: number; col: string; hot: number; last: number };
+  let cols: Col[] = [];
+  let chans: number[] = [];
+  const fade = Skia.Paint();
+  fade.setColor(Skia.Color("#000000"));
+  fade.setAlphaf(fadeA);
+  const black = Skia.Paint();
+  black.setColor(Skia.Color("#000000"));
+  const trail = Skia.Paint();
+  const head = Skia.Paint();
+  const blit = Skia.Paint();
+  const glyph = (ch: number) => {
+    const t = text[ch] ?? "";
+    if (Math.random() < mix && t) return t[Math.floor(Math.random() * t.length)];
+    return pool[Math.floor(Math.random() * pool.length)];
+  };
+  const setup = (channels: number[]) => {
+    chans = channels.slice();
+    const n = Math.max(1, Math.floor(sw / z));
+    const list = channels.length ? channels : [0];
+    cols = Array.from({ length: n }, (_, i) => ({ ch: list[Math.floor((i / n) * list.length)], y: Math.random() * -sh, rand: Math.random(), col: trailCol, hot: 0, last: -1 }));
+    surface?.getCanvas().drawColor(Skia.Color("#000000"));
+  };
+  return {
+    draw(c, f, s, ctx) {
+      if (!surface) return;
+      if (chans.join() !== f.channels.join()) setup(f.channels);
+      for (const cells of f.rows) f.channels.forEach((ch) => { const t = (cells[ch] ?? "").replace(/[-.\s]/g, ""); if (t) text[ch] = t; });
+      const g = surface.getCanvas();
+      g.drawRect(Skia.XYWHRect(0, 0, sw, sh), fade);
+      f.notes.forEach((n) => {
+        const col = colorOf(hotTrail, n.ins || (f.instrument[n.ch] ?? 0));
+        cols.forEach((cl) => { if (cl.ch === n.ch && Math.random() < noteChance) { if (cl.y > sh * restartAbove || cl.y < 0) cl.y = Math.random() * -z * 4; cl.col = col; cl.hot = 1; } });
+      });
+      cols.forEach((cl, i) => {
+        const x = i * z;
+        s.rand = cl.rand;
+        s.hot = cl.hot;
+        s.i = i;
+        s.ch = cl.ch;
+        cl.y += speed(s) * z;
+        const row = Math.floor(cl.y / z) * z;
+        if (row !== cl.last) {
+          cl.last = row;
+          const hot = cl.hot > hotOver;
+          g.drawRect(Skia.XYWHRect(x, row - z, z, z), black);
+          trail.setColor(Skia.Color(hot ? cl.col : trailCol));
+          trail.setAlphaf(0.9);
+          g.drawText(glyph(cl.ch), x, row - z * 0.15, trail, font);
+          head.setColor(Skia.Color(hot ? colorOf(hotHead, f.instrument[cl.ch] ?? 0) : headCol));
+          g.drawText(glyph(cl.ch), x, row + z * 0.85, head, font);
+        }
+        cl.hot *= cool;
+        if (cl.y > sh + z * 2) { cl.y = Math.random() * -sh * 0.5; cl.rand = Math.random(); }
+      });
+      surface.flush();
+      c.drawImageRect(surface.makeImageSnapshot(), Skia.XYWHRect(0, 0, sw, sh), Skia.XYWHRect(0, 0, ctx.w, ctx.h), blit);
+    },
+  };
+}
+
 function readLayers(r: Reader, v: unknown, path: string, size: VisualSize, depth: number): Layer[] {
   if (!Array.isArray(v) || !v.length) throw new PresetError(path, "expected a list of at least one layer");
   if (v.length > LIMITS.layers) throw new PresetError(path, `at most ${LIMITS.layers} layers`);
@@ -384,7 +480,8 @@ function readLayers(r: Reader, v: unknown, path: string, size: VisualSize, depth
       case "feedback": return feedbackLayer(r, o, lp, size, depth);
       case "perChannel": return perChannelLayer(r, o, lp);
       case "points": return pointsLayer(r, o, lp);
-      default: throw new PresetError(`${lp}.type`, 'expected "clear", "fade", "feedback", "perChannel" or "points"');
+      case "rain": return rainLayer(r, o, lp, size, depth);
+      default: throw new PresetError(`${lp}.type`, 'expected "clear", "fade", "feedback", "perChannel", "points" or "rain"');
     }
   });
 }

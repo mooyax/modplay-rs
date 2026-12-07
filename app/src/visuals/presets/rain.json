@@ -1,0 +1,20 @@
+{
+  "featherplayVisual": 1,
+  "id": "rain",
+  "name": { "ja": "パターンの雨", "en": "Pattern rain" },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "layers": [
+    {
+      "type": "rain",
+      "chars": "kana",
+      "mix": 0.55,
+      "fade": 0.09,
+      "speed": "(0.6 + rand + energy*3 + hot*1.5) * 0.18",
+      "trail": "#22d36b",
+      "head": "#c8ffd8",
+      "hotTrail": "instrument",
+      "hotHead": "#ffffff"
+    }
+  ]
+}
