@@ -41,7 +41,13 @@ struct Args {
 }
 
 fn parse_args() -> Result<Args, String> {
-    let mut a = Args { file: None, stereo: 20, screenshot: None, at: 10.0, size: (1280.0, 760.0) };
+    let mut a = Args {
+        file: None,
+        stereo: 20,
+        screenshot: None,
+        at: 10.0,
+        size: (1280.0, 760.0),
+    };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         let mut val = |name: &str| it.next().ok_or(format!("{name} needs a value"));
@@ -50,13 +56,21 @@ fn parse_args() -> Result<Args, String> {
                 print!("{USAGE}");
                 std::process::exit(0);
             }
-            "--stereo" => a.stereo = val("--stereo")?.parse::<u8>().map_err(|_| "bad --stereo")?.min(100),
+            "--stereo" => {
+                a.stereo = val("--stereo")?
+                    .parse::<u8>()
+                    .map_err(|_| "bad --stereo")?
+                    .min(100)
+            }
             "--screenshot" => a.screenshot = Some(PathBuf::from(val("--screenshot")?)),
             "--at" => a.at = val("--at")?.parse().map_err(|_| "bad --at")?,
             "--size" => {
                 let v = val("--size")?;
                 let (w, h) = v.split_once('x').ok_or("bad --size (use WxH)")?;
-                a.size = (w.parse().map_err(|_| "bad --size")?, h.parse().map_err(|_| "bad --size")?);
+                a.size = (
+                    w.parse().map_err(|_| "bad --size")?,
+                    h.parse().map_err(|_| "bad --size")?,
+                );
             }
             x if x.starts_with("--") => return Err(format!("unknown option {x}\n\n{USAGE}")),
             _ => a.file = Some(PathBuf::from(s)),
@@ -83,7 +97,10 @@ fn main() {
         eprintln!("error: {e}");
         #[cfg(windows)]
         {
-            let _ = rfd::MessageDialog::new().set_title("modplay").set_description(&e).show();
+            let _ = rfd::MessageDialog::new()
+                .set_title("modplay")
+                .set_description(&e)
+                .show();
         }
         std::process::exit(1);
     }
@@ -91,7 +108,9 @@ fn main() {
 
 fn start_audio(shared: Shared) -> Result<(cpal::Stream, u32), String> {
     let host = cpal::default_host();
-    let device = host.default_output_device().ok_or("no audio output device")?;
+    let device = host
+        .default_output_device()
+        .ok_or("no audio output device")?;
     let supported = device.default_output_config().map_err(|e| e.to_string())?;
     let rate = supported.sample_rate().0;
     let channels = supported.channels() as usize;
@@ -295,11 +314,20 @@ fn run(args: Args) -> Result<(), String> {
                 }
             }
         }
-        app.shot = Some(Shot { out: out.clone(), frames_left: 60, requested: false, done: Arc::new(AtomicBool::new(false)) });
+        app.shot = Some(Shot {
+            out: out.clone(),
+            frames_left: 60,
+            requested: false,
+            done: Arc::new(AtomicBool::new(false)),
+        });
     }
 
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([args.size.0, args.size.1]).with_min_inner_size([640.0, 400.0]).with_title(app.title.clone()).with_drag_and_drop(true),
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([args.size.0, args.size.1])
+            .with_min_inner_size([640.0, 400.0])
+            .with_title(app.title.clone())
+            .with_drag_and_drop(true),
         ..Default::default()
     };
     let res = eframe::run_native(
@@ -333,8 +361,16 @@ impl App {
         match load_file(path, self.rate, self.stereo) {
             Ok(mut p) => {
                 p.play_from(0);
-                self.file_name = path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                self.title = format!("modplay - {} [{}, {} ch]", self.file_name, p.format_name(), p.num_channels());
+                self.file_name = path
+                    .file_name()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                self.title = format!(
+                    "modplay - {} [{}, {} ch]",
+                    self.file_name,
+                    p.format_name(),
+                    p.num_channels()
+                );
                 self.modern.reset();
                 self.file = Some(path.to_path_buf());
                 self.status = format!("Loaded {}", self.file_name);
@@ -365,7 +401,9 @@ impl App {
             }
             _ => {}
         }
-        let Ok(mut guard) = self.shared.lock() else { return };
+        let Ok(mut guard) = self.shared.lock() else {
+            return;
+        };
         let Some(p) = guard.as_mut() else { return };
         let st = p.status();
         let mut msg: Option<String> = None;
@@ -469,7 +507,11 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.title.clone()));
         }
         if now > self.status_until {
-            self.status = if self.file.is_some() { format!("{}", self.file_name) } else { String::new() };
+            self.status = if self.file.is_some() {
+                format!("{}", self.file_name)
+            } else {
+                String::new()
+            };
             self.status_until = f64::INFINITY;
         }
 
@@ -490,7 +532,11 @@ impl eframe::App for App {
                 let out = shot.out.clone();
                 let done = shot.done.clone();
                 ctx.request_screenshot(move |img| {
-                    let px: Vec<u32> = img.pixels.iter().map(|c| ((c.r() as u32) << 16) | ((c.g() as u32) << 8) | c.b() as u32).collect();
+                    let px: Vec<u32> = img
+                        .pixels
+                        .iter()
+                        .map(|c| ((c.r() as u32) << 16) | ((c.g() as u32) << 8) | c.b() as u32)
+                        .collect();
                     match std::fs::write(&out, png::encode(&px, img.size[0], img.size[1], 1)) {
                         Ok(()) => eprintln!("wrote {}", out.display()),
                         Err(e) => eprintln!("error: {e}"),
@@ -508,7 +554,11 @@ impl eframe::App for App {
                 None => self.empty.as_ref(),
             };
             let info = modern::Info {
-                file_name: if self.file_name.is_empty() { "no file" } else { &self.file_name },
+                file_name: if self.file_name.is_empty() {
+                    "no file"
+                } else {
+                    &self.file_name
+                },
                 status: &self.status,
                 can_open_dialog: cfg!(windows),
             };

@@ -5,7 +5,9 @@ fn main() {
     for path in std::env::args().skip(1) {
         let data = std::fs::read(&path).unwrap();
         let p = unsafe { mp_load(data.as_ptr(), data.len(), 48000, 20) };
-        let st0 = unsafe { CStr::from_ptr(mp_status_json(p)) }.to_string_lossy().into_owned();
+        let st0 = unsafe { CStr::from_ptr(mp_status_json(p)) }
+            .to_string_lossy()
+            .into_owned();
         let mut buf = vec![0f32; 256 * 2];
         let mut first = None;
         for blk in 0..400 {
@@ -15,6 +17,9 @@ fn main() {
                 break;
             }
         }
-        println!("{path}: first sound at {:?} ms; status at load {st0}", first.map(|f| f as f32 / 48.0));
+        println!(
+            "{path}: first sound at {:?} ms; status at load {st0}",
+            first.map(|f| f as f32 / 48.0)
+        );
     }
 }

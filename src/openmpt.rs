@@ -81,10 +81,20 @@ extern "C" {
     ) -> ExtP;
     fn openmpt_module_ext_destroy(m: ExtP);
     fn openmpt_module_ext_get_module(m: ExtP) -> *mut OpenmptModule;
-    fn openmpt_module_ext_get_interface(m: ExtP, id: *const c_char, iface: *mut c_void, size: usize) -> c_int;
+    fn openmpt_module_ext_get_interface(
+        m: ExtP,
+        id: *const c_char,
+        iface: *mut c_void,
+        size: usize,
+    ) -> c_int;
     fn openmpt_module_set_repeat_count(m: *mut OpenmptModule, count: i32) -> c_int;
     fn openmpt_module_set_render_param(m: *mut OpenmptModule, param: c_int, value: i32) -> c_int;
-    fn openmpt_module_read_interleaved_stereo(m: *mut OpenmptModule, rate: i32, count: usize, buf: *mut i16) -> usize;
+    fn openmpt_module_read_interleaved_stereo(
+        m: *mut OpenmptModule,
+        rate: i32,
+        count: usize,
+        buf: *mut i16,
+    ) -> usize;
     fn openmpt_module_get_metadata(m: *mut OpenmptModule, key: *const c_char) -> *const c_char;
     fn openmpt_module_get_position_seconds(m: *mut OpenmptModule) -> f64;
     fn openmpt_module_set_position_order_row(m: *mut OpenmptModule, order: i32, row: i32) -> f64;
@@ -173,7 +183,11 @@ impl OpenMptModule {
         };
         if ext.is_null() {
             let s = unsafe { take_string(msg) };
-            return Err(if s.is_empty() { format!("libopenmpt error {err}") } else { s });
+            return Err(if s.is_empty() {
+                format!("libopenmpt error {err}")
+            } else {
+                s
+            });
         }
         unsafe {
             if !msg.is_null() {
@@ -194,7 +208,11 @@ impl OpenMptModule {
         if ok == 0 {
             interactive = InteractiveInterface::default();
         }
-        Ok(OpenMptModule { m, ext, interactive })
+        Ok(OpenMptModule {
+            m,
+            ext,
+            interactive,
+        })
     }
 
     /// Mutes / unmutes a pattern channel. Returns false if not supported.
@@ -209,14 +227,23 @@ impl OpenMptModule {
         unsafe { openmpt_module_set_repeat_count(self.m, n) };
     }
     pub fn set_stereo_separation(&mut self, percent: i32) {
-        unsafe { openmpt_module_set_render_param(self.m, RENDER_STEREOSEPARATION_PERCENT, percent) };
+        unsafe {
+            openmpt_module_set_render_param(self.m, RENDER_STEREOSEPARATION_PERCENT, percent)
+        };
     }
     /// 1 = nearest, 2 = linear, 4 = cubic, 8 = sinc
     pub fn set_interpolation(&mut self, taps: i32) {
         unsafe { openmpt_module_set_render_param(self.m, RENDER_INTERPOLATIONFILTER_LENGTH, taps) };
     }
     pub fn read_stereo(&mut self, rate: u32, buf: &mut [i16]) -> usize {
-        unsafe { openmpt_module_read_interleaved_stereo(self.m, rate as i32, buf.len() / 2, buf.as_mut_ptr()) }
+        unsafe {
+            openmpt_module_read_interleaved_stereo(
+                self.m,
+                rate as i32,
+                buf.len() / 2,
+                buf.as_mut_ptr(),
+            )
+        }
     }
     pub fn metadata(&self, key: &str) -> String {
         let k = CString::new(key).unwrap();
@@ -277,6 +304,10 @@ impl OpenMptModule {
         unsafe { openmpt_module_get_pattern_row_channel_command(self.m, pattern, row, ch, cmd) }
     }
     pub fn format_command(&self, pattern: i32, row: i32, ch: i32, cmd: c_int) -> String {
-        unsafe { take_string(openmpt_module_format_pattern_row_channel_command(self.m, pattern, row, ch, cmd)) }
+        unsafe {
+            take_string(openmpt_module_format_pattern_row_channel_command(
+                self.m, pattern, row, ch, cmd,
+            ))
+        }
     }
 }

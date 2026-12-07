@@ -123,7 +123,9 @@ fn periodicity(x: &[f32], lag_cap: usize) -> (f32, usize) {
     let rs: Vec<(usize, f32)> = (l..max_lag).map(|l| (l, r(l))).collect();
     let best = rs.iter().map(|x| x.1).fold(0f32, f32::max);
     // the shortest period that repeats almost as well (a period's multiples repeat too)
-    let Some(mut k) = rs.iter().position(|x| x.1 >= best * 0.9 && best > 0.0) else { return (0.0, 0) };
+    let Some(mut k) = rs.iter().position(|x| x.1 >= best * 0.9 && best > 0.0) else {
+        return (0.0, 0);
+    };
     // up to the top of that peak
     while k + 1 < rs.len() && rs[k + 1].1 >= rs[k].1 {
         k += 1;
@@ -138,7 +140,11 @@ fn sound(w: &Wave, top: i32, mean: f32) -> Option<Sound> {
     }
     let rate_at = |p: f32| w.ref_rate * 2f32.powf((p - w.ref_pitch) / 12.0);
     // skip the attack a little, unless the whole sample is short
-    let start = if w.looped.is_some() { (len / 16).min(1024) } else { (len / 10).min(2048) };
+    let start = if w.looped.is_some() {
+        (len / 16).min(1024)
+    } else {
+        (len / 10).min(2048)
+    };
     let x = unrolled(w, start, 2048);
     // a long loop repeats perfectly at its own length, even noise: look at shorter lags
     let cap = match w.looped {
@@ -155,9 +161,21 @@ fn sound(w: &Wave, top: i32, mean: f32) -> Option<Sound> {
     } else {
         let q = (len / 4).max(1);
         let a = rms(&w.data[..q]);
-        (Some(len as f32 / rate_at(top as f32)), if a > 0.0 { rms(&w.data[len - q..]) / a } else { 0.0 })
+        (
+            Some(len as f32 / rate_at(top as f32)),
+            if a > 0.0 {
+                rms(&w.data[len - q..]) / a
+            } else {
+                0.0
+            },
+        )
     };
-    Some(Sound { periodic, pitch, seconds, decay })
+    Some(Sound {
+        periodic,
+        pitch,
+        seconds,
+        decay,
+    })
 }
 
 /// Pitch of a cell's note ("C-3", "C#4"), C-0 = 0
@@ -209,7 +227,15 @@ pub fn usage(pl: &dyn Player) -> Vec<Usage> {
     let n = pl.num_samples().max(0) as usize + 1;
     let nch = pl.num_channels();
     let pt = pl.is_protracker();
-    let mut u = vec![Usage { pitches: vec![0; 121], min: i32::MAX, max: i32::MIN, ..Default::default() }; n];
+    let mut u = vec![
+        Usage {
+            pitches: vec![0; 121],
+            min: i32::MAX,
+            max: i32::MIN,
+            ..Default::default()
+        };
+        n
+    ];
     let mut sum = vec![0f64; n];
     let mut beat = vec![0u32; n];
     let mut chord = vec![0u32; n];
@@ -217,9 +243,17 @@ pub fn usage(pl: &dyn Player) -> Vec<Usage> {
     let mut chans = vec![vec![false; nch]; n];
     let mut cur = vec![0u32; nch];
     for o in 0..pl.num_orders() {
-        let Some(pat) = pl.order_pattern(o) else { continue };
+        let Some(pat) = pl.order_pattern(o) else {
+            continue;
+        };
         let rows = pl.num_rows(pat);
-        let cells: Vec<Vec<[u8; 8]>> = (0..rows).map(|r| (0..nch).map(|ch| pl.cell(pat, r, ch, CellView::Effect)).collect()).collect();
+        let cells: Vec<Vec<[u8; 8]>> = (0..rows)
+            .map(|r| {
+                (0..nch)
+                    .map(|ch| pl.cell(pat, r, ch, CellView::Effect))
+                    .collect()
+            })
+            .collect();
         for r in 0..rows as usize {
             // notes started on this row: (instrument, pitch)
             let mut row_notes: Vec<(u32, i32)> = Vec::new();
@@ -246,7 +280,9 @@ pub fn usage(pl: &dyn Player) -> Vec<Usage> {
                 chans[i][ch] = true;
                 row_notes.push((i as u32, p));
                 // rows until the next event in this channel (to the pattern end at most)
-                let next = (r + 1..rows as usize).find(|&k| ends_note(&cells[k][ch])).unwrap_or(rows as usize);
+                let next = (r + 1..rows as usize)
+                    .find(|&k| ends_note(&cells[k][ch]))
+                    .unwrap_or(rows as usize);
                 hold[i].0 += (next - r) as f64;
                 hold[i].1 += 1;
             }
@@ -260,7 +296,14 @@ pub fn usage(pl: &dyn Player) -> Vec<Usage> {
     for i in 1..n {
         let x = &mut u[i];
         let info = pl.sample_info(i as i32 - 1);
-        x.looped = info.loop_length.map(|l| l > 2).or(if info.length.is_some() { Some(false) } else { None });
+        x.looped = info
+            .loop_length
+            .map(|l| l > 2)
+            .or(if info.length.is_some() {
+                Some(false)
+            } else {
+                None
+            });
         if x.notes == 0 {
             continue;
         }
@@ -271,8 +314,16 @@ pub fn usage(pl: &dyn Player) -> Vec<Usage> {
         x.chord = chord[i] as f32 / nf;
         x.hold = (hold[i].0 / hold[i].1.max(1) as f64) as f32;
         x.channels = chans[i].iter().filter(|&&b| b).count() as u32;
-        let top = x.pitches.iter().enumerate().max_by_key(|(_, &c)| c).map(|(p, _)| p as i32).unwrap_or(48);
-        x.sound = pl.wave(i as i32 - 1, top).and_then(|w| sound(&w, top, x.mean));
+        let top = x
+            .pitches
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, &c)| c)
+            .map(|(p, _)| p as i32)
+            .unwrap_or(48);
+        x.sound = pl
+            .wave(i as i32 - 1, top)
+            .and_then(|w| sound(&w, top, x.mean));
     }
     u
 }
@@ -280,23 +331,54 @@ pub fn usage(pl: &dyn Player) -> Vec<Usage> {
 /// Kind suggested by an instrument's name ("Kick", "Slap bass", "Strings" ...)
 pub fn kind_from_name(name: &str) -> Option<Kind> {
     let low = name.to_lowercase();
-    let words: Vec<&str> = low.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let words: Vec<&str> = low
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
     let word = |list: &[&str]| words.iter().any(|w| list.contains(w));
     let part = |list: &[&str]| list.iter().any(|k| low.contains(k));
     // drums before bass: "bass drum"
-    if part(&["kick", "snare", "hihat", "hi-hat", "hi hat", "cymbal", "crash", "drum", "perc", "clap", "shaker", "tambourine", "cowbell", "conga", "bongo", "timbale", "jingle", "rimshot", "bass dr"])
-        || word(&["bd", "sd", "hh", "hat", "chh", "ohh", "ride", "tom", "toms", "rim", "cym", "tamb", "kik", "snr"])
-    {
+    if part(&[
+        "kick",
+        "snare",
+        "hihat",
+        "hi-hat",
+        "hi hat",
+        "cymbal",
+        "crash",
+        "drum",
+        "perc",
+        "clap",
+        "shaker",
+        "tambourine",
+        "cowbell",
+        "conga",
+        "bongo",
+        "timbale",
+        "jingle",
+        "rimshot",
+        "bass dr",
+    ]) || word(&[
+        "bd", "sd", "hh", "hat", "chh", "ohh", "ride", "tom", "toms", "rim", "cym", "tamb", "kik",
+        "snr",
+    ]) {
         return Some(Kind::Drums);
     }
     if part(&["bass"]) || word(&["bas", "sub", "808"]) {
         return Some(Kind::Bass);
     }
-    if part(&["pad", "string", "choir", "ahs", "aahs", "oohs", "organ", "strng", "atmos", "ambient", "warm"]) || word(&["str", "strs", "chord", "chords"]) {
+    if part(&[
+        "pad", "string", "choir", "ahs", "aahs", "oohs", "organ", "strng", "atmos", "ambient",
+        "warm",
+    ]) || word(&["str", "strs", "chord", "chords"])
+    {
         return Some(Kind::Pad);
     }
-    if part(&["lead", "flute", "whistle", "recorder", "guitar", "sax", "trumpet", "clarinet", "piano", "oboe", "violin", "brass", "horn", "bell", "chime", "pluck", "pizz", "solo", "marimba", "vibra", "xylo", "harp", "synth", "melody", "arp"])
-        || word(&["gtr", "pno", "ep", "keys", "sqr", "saw", "tri"])
+    if part(&[
+        "lead", "flute", "whistle", "recorder", "guitar", "sax", "trumpet", "clarinet", "piano",
+        "oboe", "violin", "brass", "horn", "bell", "chime", "pluck", "pizz", "solo", "marimba",
+        "vibra", "xylo", "harp", "synth", "melody", "arp",
+    ]) || word(&["gtr", "pno", "ep", "keys", "sqr", "saw", "tri"])
     {
         return Some(Kind::Lead);
     }
@@ -354,22 +436,48 @@ pub fn classify(pl: &dyn Player) -> Vec<Guess> {
         .enumerate()
         .map(|(i, x)| {
             if i == 0 || x.notes == 0 {
-                return Guess { kind: Kind::Other, confidence: 0.0, by_name: false };
+                return Guess {
+                    kind: Kind::Other,
+                    confidence: 0.0,
+                    by_name: false,
+                };
             }
             let (k, c) = kind_from_usage(x);
             match kind_from_name(&pl.sample_info(i as i32 - 1).name) {
-                Some(n) => Guess { kind: n, confidence: if n == k { 0.95 } else { 0.8 }, by_name: true },
-                None => Guess { kind: k, confidence: c, by_name: false },
+                Some(n) => Guess {
+                    kind: n,
+                    confidence: if n == k { 0.95 } else { 0.8 },
+                    by_name: true,
+                },
+                None => Guess {
+                    kind: k,
+                    confidence: c,
+                    by_name: false,
+                },
             }
         })
         .collect();
     // no bass found by sound? the lowest written melodic line, if clearly below the rest
     if !out.iter().any(|g| g.kind == Kind::Bass) {
-        let mel: Vec<usize> = (1..u.len()).filter(|&i| out[i].kind == Kind::Lead && !out[i].by_name && u[i].chord < 0.2).collect();
-        if let Some(&lo) = mel.iter().min_by(|&&a, &&b| u[a].mean.total_cmp(&u[b].mean)) {
-            let others: Vec<f32> = (1..u.len()).filter(|&i| i != lo && u[i].notes > 0 && matches!(out[i].kind, Kind::Lead | Kind::Pad)).map(|i| u[i].mean).collect();
+        let mel: Vec<usize> = (1..u.len())
+            .filter(|&i| out[i].kind == Kind::Lead && !out[i].by_name && u[i].chord < 0.2)
+            .collect();
+        if let Some(&lo) = mel
+            .iter()
+            .min_by(|&&a, &&b| u[a].mean.total_cmp(&u[b].mean))
+        {
+            let others: Vec<f32> = (1..u.len())
+                .filter(|&i| {
+                    i != lo && u[i].notes > 0 && matches!(out[i].kind, Kind::Lead | Kind::Pad)
+                })
+                .map(|i| u[i].mean)
+                .collect();
             if !others.is_empty() && others.iter().all(|&m| m - u[lo].mean >= 7.0) {
-                out[lo] = Guess { kind: Kind::Bass, confidence: 0.4, by_name: false };
+                out[lo] = Guess {
+                    kind: Kind::Bass,
+                    confidence: 0.4,
+                    by_name: false,
+                };
             }
         }
     }
@@ -397,7 +505,9 @@ mod tests {
     #[test]
     fn tone_and_noise() {
         let rate = 8363.0;
-        let tone: Vec<f32> = (0..8000).map(|i| (i as f32 * 2.0 * std::f32::consts::PI * 110.0 / rate).sin()).collect();
+        let tone: Vec<f32> = (0..8000)
+            .map(|i| (i as f32 * 2.0 * std::f32::consts::PI * 110.0 / rate).sin())
+            .collect();
         let mut seed = 1u32;
         let noise: Vec<f32> = (0..8000)
             .map(|_| {
@@ -406,11 +516,21 @@ mod tests {
             })
             .collect();
         // written C-4 plays at 8363 Hz (XM), so the 110 Hz tone sounds at A-2 (33)
-        let w = Wave { data: tone, looped: Some((0, 8000)), ref_pitch: 48.0, ref_rate: rate };
+        let w = Wave {
+            data: tone,
+            looped: Some((0, 8000)),
+            ref_pitch: 48.0,
+            ref_rate: rate,
+        };
         let s = sound(&w, 48, 48.0).unwrap();
         assert!(s.periodic > 0.95, "{s:?}");
         assert!((s.pitch.unwrap() - 33.0).abs() < 0.3, "{s:?}");
-        let w = Wave { data: noise, looped: None, ref_pitch: 48.0, ref_rate: rate };
+        let w = Wave {
+            data: noise,
+            looped: None,
+            ref_pitch: 48.0,
+            ref_rate: rate,
+        };
         let s = sound(&w, 48, 48.0).unwrap();
         assert!(s.periodic < 0.3, "{s:?}");
     }

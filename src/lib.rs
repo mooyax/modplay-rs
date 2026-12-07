@@ -9,9 +9,9 @@ pub use featheraudio::tracker::protracker::{consts, dsp, engine, module, paula, 
 pub use featheraudio::tracker::{it, xm};
 
 pub mod mod2wav;
-pub mod player;
 #[cfg(has_openmpt)]
 pub mod openmpt;
+pub mod player;
 
 pub use consts::{AmigaModel, TimingMode};
 pub use engine::{Engine, EngineConfig};
