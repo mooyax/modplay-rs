@@ -407,14 +407,17 @@ export default function PlayerScreen(p: Props) {
   const visualModule = visualById(p.settings.visual);
   const lang = resolveLang(p.settings.lang);
   const visualChoices = (
-    // one line that scrolls sideways (more effects to come); a fixed height (the chip's 32 and
-    // the padding): left to its content, it came out shorter on iOS and the chips spilled over
-    // the position line under it
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, padding: 8, alignItems: "center" }} style={{ height: 48, flexGrow: 0, flexShrink: 0 }}>
-      {VISUALS.map((v) => (
-        <Chip key={v.id} label={v.name[lang]} on={v.id === visualModule.id} onPress={() => p.onVisual(v.id)} />
-      ))}
-    </ScrollView>
+    // one line that scrolls sideways (more effects to come). The sideways ScrollView was laid
+    // out with almost no height (on iOS and Android, even with a height of its own), so the chips
+    // spilled over the position line under it; a plain View of fixed height (the chip's 32 and the
+    // padding) now holds the line and the ScrollView only fills it
+    <View style={{ height: 48, minHeight: 48, flexShrink: 0, alignSelf: "stretch" }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: 8, alignItems: "center" }} style={{ flex: 1 }}>
+        {VISUALS.map((v) => (
+          <Chip key={v.id} label={v.name[lang]} on={v.id === visualModule.id} onPress={() => p.onVisual(v.id)} />
+        ))}
+      </ScrollView>
+    </View>
   );
   // (the effect's choices sit under the canvas, not over it, and on Android the canvas is not
   // clipped to rounded corners: a clipped Skia canvas came out black on the Android emulator)
