@@ -1,6 +1,7 @@
 // Settings (language, theme, display, playback) and the about pages (acknowledgements and
 // licenses, credits for the included songs).
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { newerInStore, openStore } from "./storeVersion";
 import * as Application from "expo-application";
 import * as Updates from "expo-updates";
 import { Linking, Pressable, ScrollView, Switch, Text, View } from "react-native";
@@ -55,8 +56,18 @@ export default function SettingsScreen({ settings, onChange, onBack, customTheme
 
   // the version, and which JavaScript is running: the one built into the app, or an OTA update
   const [check, setCheck] = useState<"idle" | "checking" | "latest" | "error">("idle");
+  // a newer app version in the store (looked up when the settings open, and on a check)
+  const [storeNew, setStoreNew] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    newerInStore().then((v) => live && setStoreNew(v));
+    return () => {
+      live = false;
+    };
+  }, []);
   const checkUpdate = async () => {
     setCheck("checking");
+    newerInStore().then(setStoreNew);
     try {
       const r = await Updates.checkForUpdateAsync();
       if (!r.isAvailable) return setCheck("latest");
@@ -187,6 +198,12 @@ export default function SettingsScreen({ settings, onChange, onBack, customTheme
 
       <Section label={t("appVersion")}>
         <Row label={t("version")}>{valueText(`${Application.nativeApplicationVersion ?? "?"} (${Application.nativeBuildVersion ?? "?"})`)}</Row>
+        {storeNew && (
+          // (only the store can bring a newer app version; an OTA update cannot)
+          <Row label={`${t("storeNewer")} ${storeNew}`} onPress={openStore}>
+            <Text style={{ color: theme.acc, fontSize: 14, fontWeight: "600" }}>{t("openStore")} ›</Text>
+          </Row>
+        )}
         <Row label={t("otaRunning")}>{valueText(running)}</Row>
         {Updates.isEnabled && (
           <>
