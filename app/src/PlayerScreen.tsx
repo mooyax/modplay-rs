@@ -47,6 +47,9 @@ type Props = {
 };
 
 /** a channel's waveform: 40 points, -1..1 */
+/** height of the line of effect choices under the Visual view (a 32 chip with room around it) */
+const CHOICES_H = 52;
+
 function Scope({ points, width, height, color, base }: { points?: number[]; width: number; height: number; color: string; base: string }) {
   const n = points?.length ?? 0;
   const mid = height / 2;
@@ -132,6 +135,8 @@ export default function PlayerScreen(p: Props) {
   const [sheet, setSheet] = useState<number | null>(null);
   const [showInfo, setShowInfo] = useState(false);
   const [patH, setPatH] = useState(400);
+  // the height the Visual view has on the screen (measured), shared out by hand below
+  const [visH, setVisH] = useState(0);
   const [winStart, setWinStart] = useState(0);
   // the instrument last heard on each channel (for the overview's colours and the sheet)
   const lastIns = useRef<number[]>([]);
@@ -411,7 +416,7 @@ export default function PlayerScreen(p: Props) {
     // out with almost no height (on iOS and Android, even with a height of its own), so the chips
     // spilled over the position line under it; a plain View of fixed height (the chip's 32 and the
     // padding) now holds the line and the ScrollView only fills it
-    <View style={{ height: 48, minHeight: 48, flexShrink: 0, alignSelf: "stretch" }}>
+    <View style={{ height: CHOICES_H, minHeight: CHOICES_H, flexShrink: 0, alignSelf: "stretch" }}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: 8, alignItems: "center" }} style={{ flex: 1 }}>
         {VISUALS.map((v) => (
           <Chip key={v.id} label={v.name[lang]} on={v.id === visualModule.id} onPress={() => p.onVisual(v.id)} />
@@ -421,9 +426,16 @@ export default function PlayerScreen(p: Props) {
   );
   // (the effect's choices sit under the canvas, not over it, and on Android the canvas is not
   // clipped to rounded corners: a clipped Skia canvas came out black on the Android emulator)
+  // The space is measured and shared out by hand (the effect gets all of it but the line of
+  // choices), and the box has a key of its own: left to flex, the choices spilled over the
+  // position line, more so after the Detail view (whose box React reused, padding and all).
   const visualBox = (
-    <View style={{ flex: 1, minHeight: 0, marginHorizontal: landscape ? 0 : 12 }}>
-      <View style={{ flex: 1, minHeight: 0, backgroundColor: "#000", ...(Platform.OS === "ios" ? { borderRadius: theme.radius, overflow: "hidden" as const } : {}) }}>
+    <View
+      key="visual-box"
+      onLayout={(e: LayoutChangeEvent) => setVisH(e.nativeEvent.layout.height)}
+      style={{ flex: 1, minHeight: 0, marginHorizontal: landscape ? 0 : 12 }}
+    >
+      <View style={{ height: Math.max(0, visH - CHOICES_H), backgroundColor: "#000", ...(Platform.OS === "ios" ? { borderRadius: theme.radius, overflow: "hidden" as const } : {}) }}>
         <Pressable style={{ flex: 1 }} onPress={() => setFull(true)} accessibilityLabel={t("visual")}>
           {/* (not drawn behind the full-screen one) */}
           {!full && <VisualView module={visualModule} info={info} channels={chans} />}
@@ -468,6 +480,7 @@ export default function PlayerScreen(p: Props) {
 
   const patternBox = view === "visual" ? visualBox : (
     <View
+      key="pattern-box"
       {...patPan.panHandlers}
       onLayout={(e) => setPatH(e.nativeEvent.layout.height)}
       style={{ flex: 1, minHeight: 0, marginHorizontal: landscape ? 0 : 12, borderRadius: theme.radius, backgroundColor: theme.patBg, ...frame(theme, "recessed"), paddingVertical: 6, overflow: "hidden" }}
