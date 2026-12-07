@@ -58,6 +58,16 @@ pub struct Wave {
     pub looped: Option<(usize, usize)>,
     pub ref_pitch: f32,
     pub ref_rate: f32,
+    /// the instrument's volume envelope, if it has one (XM, IT)
+    pub env: Option<VolumeEnvelope>,
+}
+
+/// A volume envelope: (tick, level 0..1) points; `holds` if it stops at a sustain point or
+/// loops, so the sound lasts as long as the note does
+#[derive(Clone, Debug, Default)]
+pub struct VolumeEnvelope {
+    pub points: Vec<(u32, f32)>,
+    pub holds: bool,
 }
 
 const WAVE_MAX: usize = 32768;
@@ -322,7 +332,7 @@ impl Player for Pt2Player {
         let data = self.engine.song.sample_data.get(off..off + len)?.iter().map(|&x| x as f32 / 128.0).collect();
         let looped = (s.loop_length > 2).then(|| (s.loop_start as usize, (s.loop_start + s.loop_length) as usize));
         // PAL Paula: C-1 (period 856) plays 3546895 / 856 bytes per second
-        Some(Wave { data, looped, ref_pitch: 12.0, ref_rate: 3546895.0 / 856.0 })
+        Some(Wave { data, looped, ref_pitch: 12.0, ref_rate: 3546895.0 / 856.0, env: None })
     }
     fn scope(&self, ch: usize) -> Option<ScopeData> {
         if ch >= PAULA_VOICES {
@@ -574,7 +584,9 @@ impl Player for ItEnginePlayer {
         let n = s.data_l.len().min(WAVE_MAX);
         let data = s.data_l[..n].iter().map(|&x| x as f32 / 32768.0).collect();
         let looped = s.looped.then_some((s.loop_start, s.loop_end));
-        Some(Wave { data, looped, ref_pitch: 60.0, ref_rate: s.c5speed as f32 })
+        let env = if m.instrument_mode { m.instruments.get(i).map(|x| &x.vol_env).filter(|e| e.enabled && !e.nodes.is_empty()) } else { None };
+        let env = env.map(|e| VolumeEnvelope { points: e.nodes.iter().map(|n| (n.tick as u32, n.value as f32 / 64.0)).collect(), holds: e.sustain || e.looped });
+        Some(Wave { data, looped, ref_pitch: 60.0, ref_rate: s.c5speed as f32, env })
     }
     fn scope(&self, ch: usize) -> Option<ScopeData> {
         // always Some: this backend has the real waveform (silence = volume 0)
@@ -778,8 +790,12 @@ impl Player for XmEnginePlayer {
         let n = s.data.len().min(WAVE_MAX);
         let data = s.data[..n].iter().map(|&x| x as f32 / 32768.0).collect();
         let looped = (s.loop_type != 0 && s.loop_len > 2).then_some((s.loop_start, s.loop_start + s.loop_len));
+        let env = (ins.vol_flags & 1 != 0 && ins.vol_len > 0).then(|| VolumeEnvelope {
+            points: ins.vol_env[..(ins.vol_len as usize).min(12)].iter().map(|&(t, v)| (t.max(0) as u32, v.clamp(0, 64) as f32 / 64.0)).collect(),
+            holds: ins.vol_flags & 6 != 0,
+        });
         // FT2: C-4 plays at 8363 Hz, moved by the sample's relative note and finetune
-        Some(Wave { data, looped, ref_pitch: 48.0 - s.relative_note as f32 - s.finetune as f32 / 128.0, ref_rate: 8363.0 })
+        Some(Wave { data, looped, ref_pitch: 48.0 - s.relative_note as f32 - s.finetune as f32 / 128.0, ref_rate: 8363.0, env })
     }
     fn scope(&self, ch: usize) -> Option<ScopeData> {
         Some(match self.p.scope(ch) {

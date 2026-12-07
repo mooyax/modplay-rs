@@ -33,9 +33,9 @@ fn main() {
             let by_use = kinds::kind_from_usage(x).0.name();
             println!("      => {:<5} {:.2} {}  (usage alone: {by_use})", g[i].kind.name(), g[i].confidence, if g[i].by_name { "name" } else { "" });
             if let Some(s) = x.sound {
-                println!("      periodic {:4.2}  sounds {:>6}  len {:>6}  decay {:4.2}", s.periodic,
+                println!("      periodic {:4.2}  sounds {:>6}  len {:>6}  decay {:4.2}  attack {:4.2}s", s.periodic,
                     s.pitch.map(|p| format!("{p:.1}")).unwrap_or("-".into()),
-                    s.seconds.map(|t| format!("{t:.2}s")).unwrap_or("loop".into()), s.decay);
+                    s.seconds.map(|t| format!("{t:.2}s")).unwrap_or("holds".into()), s.decay, s.attack);
             }
         }
     }

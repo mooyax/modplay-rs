@@ -1,7 +1,7 @@
 //! Guesses what each instrument of a song is (drums, bass, lead, pad, other) from how the
 //! patterns use it, helped by its name. Works on the cells every backend shows, so the same
 //! code serves MOD, S3M, XM and IT.
-use modplay::player::{CellView, Player, Wave};
+use modplay::player::{CellView, Player, VolumeEnvelope, Wave};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -56,10 +56,44 @@ pub struct Sound {
     /// the pitch it really sounds at, for the instrument's mean written pitch (C-0 = 0),
     /// if it is pitched
     pub pitch: Option<f32>,
-    /// seconds until it ends at the most used pitch (None: looped)
+    /// seconds until it ends at the most used pitch, by the sample's end or the volume
+    /// envelope's (None: it lasts as long as the note)
     pub seconds: Option<f32>,
-    /// loudness of the last quarter relative to the first (non-looped)
+    /// loudness three quarters of the way through relative to the loudest (1 if it lasts)
     pub decay: f32,
+    /// seconds the volume envelope takes to reach its loudest (0 without one)
+    pub attack: f32,
+}
+
+/// Level of an envelope at `t` ticks (the last point's level after it)
+fn env_at(e: &VolumeEnvelope, t: f32) -> f32 {
+    let p = &e.points;
+    if p.is_empty() {
+        return 1.0;
+    }
+    for w in p.windows(2) {
+        let ((t0, v0), (t1, v1)) = (w[0], w[1]);
+        if t <= t1 as f32 {
+            if t1 <= t0 || t <= t0 as f32 {
+                return v0;
+            }
+            return v0 + (v1 - v0) * (t - t0 as f32) / (t1 - t0) as f32;
+        }
+    }
+    p[p.len() - 1].1
+}
+
+/// Ticks until a non-holding envelope fades out for good (None if it never does)
+fn env_end(e: &VolumeEnvelope) -> Option<f32> {
+    const QUIET: f32 = 0.08;
+    let p = &e.points;
+    if e.holds || p.last().map_or(true, |l| l.1 > QUIET) {
+        return None;
+    }
+    // after the last point above QUIET: where the line down from it crosses QUIET
+    let k = p.iter().rposition(|x| x.1 > QUIET)?;
+    let ((t0, v0), (t1, v1)) = (p[k], p[k + 1]);
+    Some(t0 as f32 + (t1 - t0) as f32 * (v0 - QUIET) / (v0 - v1).max(1e-6))
 }
 
 /// The sample played from `start` for `n` frames, following its loop
@@ -131,7 +165,8 @@ fn periodicity(x: &[f32], lag_cap: usize) -> (f32, usize) {
     (best.max(0.0), rs[k].0)
 }
 
-fn sound(w: &Wave, top: i32, mean: f32) -> Option<Sound> {
+/// `tps`: ticks per second (for envelopes)
+fn sound(w: &Wave, top: i32, mean: f32, tps: f32) -> Option<Sound> {
     let len = w.data.len();
     if len < 16 {
         return None;
@@ -150,14 +185,35 @@ fn sound(w: &Wave, top: i32, mean: f32) -> Option<Sound> {
         let hz = rate_at(mean) / period as f32;
         12.0 * (hz / 16.351_6).log2()
     });
-    let (seconds, decay) = if w.looped.is_some() {
+    // the sample alone
+    let rate = rate_at(top as f32);
+    let (mut seconds, mut decay) = if w.looped.is_some() {
         (None, 1.0)
     } else {
         let q = (len / 4).max(1);
         let a = rms(&w.data[..q]);
-        (Some(len as f32 / rate_at(top as f32)), if a > 0.0 { rms(&w.data[len - q..]) / a } else { 0.0 })
+        (Some(len as f32 / rate), if a > 0.0 { rms(&w.data[len - q..]) / a } else { 0.0 })
     };
-    Some(Sound { periodic, pitch, seconds, decay })
+    // shaped by the volume envelope: it can cut a looped sample short (a drum) or fade in
+    let mut attack = 0.0;
+    if let Some(e) = &w.env {
+        let peak_at = e.points.iter().fold((0u32, -1f32), |b, &(t, v)| if v > b.1 { (t, v) } else { b });
+        attack = peak_at.0 as f32 / tps;
+        if let Some(end) = env_end(e) {
+            let t = end / tps;
+            if seconds.map_or(true, |s| t < s) {
+                seconds = Some(t);
+            }
+        }
+        if let Some(t) = seconds {
+            // the envelope's level three quarters of the way through, against its loudest
+            let lvl = env_at(e, t * 0.75 * tps) / peak_at.1.max(1e-6);
+            // the sample's own fade counts too (it is measured over its whole length)
+            let own = if w.looped.is_some() { 1.0 } else { decay };
+            decay = lvl.min(own);
+        }
+    }
+    Some(Sound { periodic, pitch, seconds, decay, attack })
 }
 
 /// Pitch of a cell's note ("C-3", "C#4"), C-0 = 0
@@ -216,6 +272,8 @@ pub fn usage(pl: &dyn Player) -> Vec<Usage> {
     let mut hold = vec![(0f64, 0u32); n];
     let mut chans = vec![vec![false; nch]; n];
     let mut cur = vec![0u32; nch];
+    // the song's starting tempo: 125 BPM is 50 ticks per second
+    let tps = pl.status().bpm.max(32) as f32 * 2.0 / 5.0;
     for o in 0..pl.num_orders() {
         let Some(pat) = pl.order_pattern(o) else { continue };
         let rows = pl.num_rows(pat);
@@ -272,7 +330,7 @@ pub fn usage(pl: &dyn Player) -> Vec<Usage> {
         x.hold = (hold[i].0 / hold[i].1.max(1) as f64) as f32;
         x.channels = chans[i].iter().filter(|&&b| b).count() as u32;
         let top = x.pitches.iter().enumerate().max_by_key(|(_, &c)| c).map(|(p, _)| p as i32).unwrap_or(48);
-        x.sound = pl.wave(i as i32 - 1, top).and_then(|w| sound(&w, top, x.mean));
+        x.sound = pl.wave(i as i32 - 1, top).and_then(|w| sound(&w, top, x.mean, tps));
     }
     u
 }
@@ -324,6 +382,10 @@ pub fn kind_from_usage(x: &Usage) -> (Kind, f32) {
     }
     if x.chord >= 0.3 && x.hold >= 8.0 {
         return (Kind::Pad, 0.7);
+    }
+    if !fixed && x.sound.is_some_and(|s| s.attack >= 0.25 && s.seconds.is_none()) {
+        // fades in slowly and lasts: a pad even when it plays one line
+        return (Kind::Pad, 0.6);
     }
     if fixed && low == Some(true) && x.on_beat >= 0.75 {
         // one low tone on the beats: a kick or a tom
@@ -406,12 +468,64 @@ mod tests {
             })
             .collect();
         // written C-4 plays at 8363 Hz (XM), so the 110 Hz tone sounds at A-2 (33)
-        let w = Wave { data: tone, looped: Some((0, 8000)), ref_pitch: 48.0, ref_rate: rate };
-        let s = sound(&w, 48, 48.0).unwrap();
+        let w = Wave { data: tone, looped: Some((0, 8000)), ref_pitch: 48.0, ref_rate: rate, env: None };
+        let s = sound(&w, 48, 48.0, 50.0).unwrap();
         assert!(s.periodic > 0.95, "{s:?}");
         assert!((s.pitch.unwrap() - 33.0).abs() < 0.3, "{s:?}");
-        let w = Wave { data: noise, looped: None, ref_pitch: 48.0, ref_rate: rate };
-        let s = sound(&w, 48, 48.0).unwrap();
+        let w = Wave { data: noise, looped: None, ref_pitch: 48.0, ref_rate: rate, env: None };
+        let s = sound(&w, 48, 48.0, 50.0).unwrap();
         assert!(s.periodic < 0.3, "{s:?}");
+    }
+
+    fn looped_tone() -> Wave {
+        let data = (0..8000).map(|i| (i as f32 * 2.0 * std::f32::consts::PI * 55.0 / 8363.0).sin()).collect();
+        Wave { data, looped: Some((0, 8000)), ref_pitch: 48.0, ref_rate: 8363.0, env: None }
+    }
+
+    #[test]
+    fn envelopes() {
+        // full, then down to 0 in 10 ticks: at 50 ticks a second it is quiet after ~0.18 s
+        let mut w = looped_tone();
+        w.env = Some(VolumeEnvelope { points: vec![(0, 1.0), (10, 0.0)], holds: false });
+        let s = sound(&w, 48, 48.0, 50.0).unwrap();
+        assert!((s.seconds.unwrap() - 0.184).abs() < 0.01, "{s:?}");
+        assert!(s.decay < 0.4, "{s:?}");
+        // the same with a sustain point lasts as long as the note
+        w.env = Some(VolumeEnvelope { points: vec![(0, 1.0), (10, 0.0)], holds: true });
+        assert_eq!(sound(&w, 48, 48.0, 50.0).unwrap().seconds, None);
+        // an envelope that stays up does not end the sound either
+        w.env = Some(VolumeEnvelope { points: vec![(0, 1.0), (10, 0.5)], holds: false });
+        assert_eq!(sound(&w, 48, 48.0, 50.0).unwrap().seconds, None);
+        // a slow fade-in: loudest after 25 ticks = 0.5 s
+        w.env = Some(VolumeEnvelope { points: vec![(0, 0.0), (25, 1.0)], holds: true });
+        assert!((sound(&w, 48, 48.0, 50.0).unwrap().attack - 0.5).abs() < 1e-3);
+    }
+
+    fn played(pitches: &[(i32, u32)], sound: Sound) -> Usage {
+        let mut u = Usage { pitches: vec![0; 121], min: 120, max: 0, on_beat: 1.0, hold: 4.0, channels: 1, looped: Some(true), sound: Some(sound), ..Default::default() };
+        let mut sum = 0.0;
+        for &(p, n) in pitches {
+            u.pitches[p as usize] += n;
+            u.notes += n;
+            u.min = u.min.min(p);
+            u.max = u.max.max(p);
+            sum += (p * n as i32) as f32;
+        }
+        u.mean = sum / u.notes as f32;
+        u.top_share = *u.pitches.iter().max().unwrap() as f32 / u.notes as f32;
+        u
+    }
+
+    #[test]
+    fn envelope_decides() {
+        // a low looped tone on one pitch: cut short by its envelope it is a drum ...
+        let short = Sound { periodic: 0.95, pitch: Some(30.0), seconds: Some(0.2), decay: 0.1, attack: 0.0 };
+        assert_eq!(kind_from_usage(&played(&[(48, 40)], short)).0, Kind::Drums);
+        // ... held, on a tune of several pitches, a bass
+        let held = Sound { seconds: None, decay: 1.0, ..short };
+        assert_eq!(kind_from_usage(&played(&[(48, 20), (51, 10), (53, 10), (55, 10)], held)).0, Kind::Bass);
+        // fading in slowly and held: a pad
+        let swell = Sound { pitch: Some(60.0), attack: 0.5, ..held };
+        assert_eq!(kind_from_usage(&played(&[(60, 20), (62, 10), (64, 10), (67, 10)], swell)).0, Kind::Pad);
     }
 }
