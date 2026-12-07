@@ -37,9 +37,11 @@ pub struct Usage {
     pub top_share: f32,
     /// share of the notes on rows 0, 4, 8 ... of the pattern
     pub on_beat: f32,
-    /// share of the notes started on a row where the same instrument starts another note
-    /// (another pitch) in another channel: chords
+    /// share of the notes that are part of a chord: started on a row where the same
+    /// instrument starts another pitch in another channel, or played as an arpeggio
     pub chord: f32,
+    /// share of the notes played as an arpeggio (0xy in MOD / XM, Jxy in IT / S3M)
+    pub arp: f32,
     /// mean rows from a note to the next event (note, note off, other note) in its channel
     pub hold: f32,
     pub channels: u32,
@@ -238,6 +240,11 @@ fn ends_note(c: &[u8]) -> bool {
     pitch(c).is_some() || c[0] == b'=' || c[0] == b'^'
 }
 
+/// An arpeggio in a cell's effect: "0xy" (MOD, XM) or "Jxy" (IT, S3M), xy not 00
+fn arpeggio(c: &[u8], letter: u8) -> bool {
+    c[5] == letter && (c[6] != b'0' || c[7] != b'0') && c[6].is_ascii_hexdigit() && c[7].is_ascii_hexdigit()
+}
+
 /// Instrument number of a cell: hex for ProTracker, else decimal up to 99 then hex
 fn instrument(c: &[u8], protracker: bool) -> u32 {
     let s = &c[3..5];
@@ -272,6 +279,11 @@ pub fn usage(pl: &dyn Player) -> Vec<Usage> {
     let mut hold = vec![(0f64, 0u32); n];
     let mut chans = vec![vec![false; nch]; n];
     let mut cur = vec![0u32; nch];
+    let arp_letter = if pt || pl.format_name().starts_with("XM") { b'0' } else { b'J' };
+    let mut arp = vec![0u32; n];
+    let mut both = vec![0u32; n];
+    // the note sounding in each channel: (instrument, counted as an arpeggio, counted as a chord)
+    let mut sounding: Vec<Option<(usize, bool, bool)>> = vec![None; nch];
     // the song's starting tempo: 125 BPM is 50 ticks per second
     let tps = pl.status().bpm.max(32) as f32 * 2.0 / 5.0;
     for o in 0..pl.num_orders() {
@@ -279,19 +291,40 @@ pub fn usage(pl: &dyn Player) -> Vec<Usage> {
         let rows = pl.num_rows(pat);
         let cells: Vec<Vec<[u8; 8]>> = (0..rows).map(|r| (0..nch).map(|ch| pl.cell(pat, r, ch, CellView::Effect)).collect()).collect();
         for r in 0..rows as usize {
-            // notes started on this row: (instrument, pitch)
-            let mut row_notes: Vec<(u32, i32)> = Vec::new();
+            // notes started on this row: (instrument, pitch, channel)
+            let mut row_notes: Vec<(u32, i32, usize)> = Vec::new();
             for ch in 0..nch {
                 let c = &cells[r][ch];
                 let ins = instrument(c, pt);
                 if ins > 0 {
                     cur[ch] = ins;
                 }
-                let Some(p) = pitch(c) else { continue };
+                if c[0] == b'=' || c[0] == b'^' {
+                    sounding[ch] = None;
+                }
+                let Some(p) = pitch(c) else {
+                    // an arpeggio on a note already sounding
+                    if arpeggio(c, arp_letter) {
+                        if let Some((i, a @ false, in_chord)) = &mut sounding[ch] {
+                            *a = true;
+                            arp[*i] += 1;
+                            if *in_chord {
+                                both[*i] += 1;
+                            }
+                        }
+                    }
+                    continue;
+                };
                 let i = cur[ch] as usize;
                 if i == 0 || i >= n {
+                    sounding[ch] = None;
                     continue;
                 }
+                let on_arp = arpeggio(c, arp_letter);
+                if on_arp {
+                    arp[i] += 1;
+                }
+                sounding[ch] = Some((i, on_arp, false));
                 let x = &mut u[i];
                 x.notes += 1;
                 x.pitches[p.clamp(0, 120) as usize] += 1;
@@ -302,17 +335,25 @@ pub fn usage(pl: &dyn Player) -> Vec<Usage> {
                     beat[i] += 1;
                 }
                 chans[i][ch] = true;
-                row_notes.push((i as u32, p));
+                row_notes.push((i as u32, p, ch));
                 // rows until the next event in this channel (to the pattern end at most)
                 let next = (r + 1..rows as usize).find(|&k| ends_note(&cells[k][ch])).unwrap_or(rows as usize);
                 hold[i].0 += (next - r) as f64;
                 hold[i].1 += 1;
             }
-            for &(i, p) in &row_notes {
-                if row_notes.iter().any(|&(j, q)| j == i && q != p) {
+            for &(i, p, ch) in &row_notes {
+                if row_notes.iter().any(|&(j, q, _)| j == i && q != p) {
                     chord[i as usize] += 1;
+                    if let Some(s) = &mut sounding[ch] {
+                        s.2 = true;
+                        // already an arpeggio: the note counts once
+                        if s.1 {
+                            both[i as usize] += 1;
+                        }
+                    }
                 }
             }
+
         }
     }
     for i in 1..n {
@@ -326,7 +367,8 @@ pub fn usage(pl: &dyn Player) -> Vec<Usage> {
         x.mean = (sum[i] / x.notes as f64) as f32;
         x.top_share = *x.pitches.iter().max().unwrap() as f32 / nf;
         x.on_beat = beat[i] as f32 / nf;
-        x.chord = chord[i] as f32 / nf;
+        x.chord = (chord[i] + arp[i] - both[i]) as f32 / nf;
+        x.arp = arp[i] as f32 / nf;
         x.hold = (hold[i].0 / hold[i].1.max(1) as f64) as f32;
         x.channels = chans[i].iter().filter(|&&b| b).count() as u32;
         let top = x.pitches.iter().enumerate().max_by_key(|(_, &c)| c).map(|(p, _)| p as i32).unwrap_or(48);
@@ -527,5 +569,64 @@ mod tests {
         // fading in slowly and held: a pad
         let swell = Sound { pitch: Some(60.0), attack: 0.5, ..held };
         assert_eq!(kind_from_usage(&played(&[(60, 20), (62, 10), (64, 10), (67, 10)], swell)).0, Kind::Pad);
+    }
+
+    /// A 4-channel MOD: instruments 1 and 2 play the same looped tone and the same held notes
+    /// (every 8 rows, channel 1 and 2), instrument 1 with an arpeggio (037) on each.
+    fn arp_mod() -> Vec<u8> {
+        let mut m = vec![0u8; 20];
+        m[..3].copy_from_slice(b"arp");
+        for s in 0..31 {
+            let mut h = [0u8; 30];
+            if s < 2 {
+                h[..4].copy_from_slice(if s == 0 { b"aaaa" } else { b"bbbb" });
+                h[23] = 16; // length 16 words = 32 bytes, one cycle
+                h[25] = 64;
+                h[29] = 16; // looped whole
+            }
+            m.extend_from_slice(&h);
+        }
+        m.push(1); // song length
+        m.push(127);
+        m.extend_from_slice(&[0u8; 128]);
+        m.extend_from_slice(b"M.K.");
+        let periods = [428u16, 381, 339, 320, 285, 254, 226, 214];
+        for row in 0..64 {
+            for ch in 0..4 {
+                let mut cell = [0u8; 4];
+                if ch < 2 && row % 8 == 0 {
+                    let per = periods[(row / 8) % 8];
+                    let ins = ch as u8 + 1;
+                    cell[0] = (ins & 0xF0) | (per >> 8) as u8;
+                    cell[1] = per as u8;
+                    cell[2] = (ins & 0x0F) << 4;
+                    if ch == 0 {
+                        cell[3] = 0x37; // arpeggio 0 3 7
+                    }
+                } else if ch == 0 && row % 8 != 7 {
+                    cell[3] = 0x37; // the arpeggio goes on while the note is held
+                }
+                m.extend_from_slice(&cell);
+            }
+        }
+        for _ in 0..2 {
+            m.extend((0..32).map(|k| ((k as f32 / 32.0 * std::f32::consts::TAU).sin() * 100.0) as i8 as u8));
+        }
+        m
+    }
+
+    #[test]
+    fn arpeggios_are_chords() {
+        let pl = modplay::player::load_any(&arp_mod(), 48000, 20).unwrap();
+        let u = usage(pl.as_ref());
+        assert_eq!(u[1].notes, 8);
+        assert_eq!(u[1].arp, 1.0);
+        assert_eq!(u[1].chord, 1.0);
+        assert_eq!(u[2].arp, 0.0);
+        assert_eq!(u[2].chord, 0.0);
+        let g = classify(pl.as_ref());
+        // held notes as arpeggio chords: a pad; the same notes alone: a line
+        assert_eq!(g[1].kind, Kind::Pad, "{:?}", u[1]);
+        assert_eq!(g[2].kind, Kind::Lead, "{:?}", u[2]);
     }
 }

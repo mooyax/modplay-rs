@@ -25,9 +25,9 @@ fn main() {
             let name = pl.sample_info(i as i32 - 1).name;
             let distinct = x.pitches.iter().filter(|&&c| c > 0).count();
             println!(
-                "{i:3} {:<24} n{:5} pit{:3} {:3}-{:3} mean{:5.1} top{:4.2} beat{:4.2} chord{:4.2} hold{:5.1} ch{:2} loop{:5}",
+                "{i:3} {:<24} n{:5} pit{:3} {:3}-{:3} mean{:5.1} top{:4.2} beat{:4.2} chord{:4.2} arp{:4.2} hold{:5.1} ch{:2} loop{:5}",
                 name.chars().filter(|c| !c.is_control()).take(24).collect::<String>(),
-                x.notes, distinct, x.min, x.max, x.mean, x.top_share, x.on_beat, x.chord, x.hold, x.channels,
+                x.notes, distinct, x.min, x.max, x.mean, x.top_share, x.on_beat, x.chord, x.arp, x.hold, x.channels,
                 match x.looped { Some(true) => "yes", Some(false) => "no", None => "?" }
             );
             let by_use = kinds::kind_from_usage(x).0.name();
