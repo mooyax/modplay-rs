@@ -6,6 +6,7 @@ import { Canvas, Picture, Skia, type SkPicture } from "@shopify/react-native-ski
 import { useEffect, useRef, useState } from "react";
 import { AppState, PixelRatio, View, type LayoutChangeEvent } from "react-native";
 import * as Modplay from "../../modules/modplay/src";
+import { songKinds } from "./kinds";
 import type { Note, VisualFrame, VisualModule, VisualState } from "./types";
 
 const NOTE_BASE: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -33,6 +34,7 @@ export default function VisualView({ module, info, channels }: Props) {
     const scale = PixelRatio.get();
     const state: VisualState = module.create({ w: size.w, h: size.h, scale });
     const instrument: number[] = [];
+    const kinds = songKinds(info);
     let energy = 0, lastRow = -1, lastOrder = -1, raf = 0;
     const start = Date.now();
     let active = AppState.currentState !== "background" && AppState.currentState !== "inactive";
@@ -74,6 +76,7 @@ export default function VisualView({ module, info, channels }: Props) {
         vu,
         scopes,
         instrument,
+        kinds,
         rows,
         energy,
         channels: chans,

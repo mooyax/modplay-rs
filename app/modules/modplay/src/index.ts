@@ -25,6 +25,11 @@ export type SongInfo = {
   orders: number[];
   /** sample (MOD, S3M) or instrument (XM, IT) names: often the song's message */
   samples: string[];
+  /** what each sample / instrument is guessed to be: "drums", "bass", "lead", "pad" or
+   *  "other" (missing from players built before 1.1; see src/visuals/kinds.ts) */
+  kinds?: string[];
+  /** how sure each guess is, 0..1 */
+  kindConfidence?: number[];
   /** the channels that get a note somewhere in the song (the others never sound) */
   usedChannels: number[];
   /** the format has a volume column worth showing (see rows) */

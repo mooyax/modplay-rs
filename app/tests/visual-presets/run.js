@@ -96,6 +96,40 @@ bad({ featherplayVisual: 1, name: "x", vars: { time: {} }, layers: [{ type: "cle
   bad({ featherplayVisual: 1, name: "x", layers: [{ type: "fade", alpha: 1, blend: "glow" }] }, "layers[0].blend");
   bad({ featherplayVisual: 1, name: "x", groups: { bass: { channels: [1] } }, layers: [{ type: "clear" }] }, "already taken");
   console.log("ok music values, groups, blend");
+
+  // groups by kind: ch0 plays instrument 1 (bass), ch1 instrument 2 (lead), ch2 instrument 3 (drums)
+  const byKind = (expr, kinds) => {
+    const p = loadPreset({ featherplayVisual: 1, name: "x", groups: { kick: { kind: "drums" }, tune: { kind: ["bass", "lead"] }, low: { kind: "bass", channels: [2] } }, layers: [{ type: "fade", alpha: expr }] });
+    const l2 = []; fake.setSurfaceLog(l2);
+    const s2 = p.create({ w: 100, h: 100, scale: 1 }); const c2 = fake.Canvas(l2, "s");
+    s2.draw(c2, { ...base, notes: [{ ch: 0, ins: 1, pitch: 24 }, { ch: 1, ins: 2, pitch: 48 }, { ch: 2, ins: 3, pitch: 72 }], vu: [0.5, 0.25, 0.125], instrument: [1, 2, 3], kinds });
+    return l2.find((l) => l[1] === "drawRect")[3].alpha;
+  };
+  const kinds = ["bass", "lead", "drums"];
+  assert.strictEqual(byKind("kick", kinds), 0.125);
+  assert.strictEqual(byKind("kickHit", kinds), 1);
+  assert.strictEqual(byKind("tune", kinds), 0.75);
+  assert.strictEqual(byKind("tuneMax", kinds), 0.5);
+  assert.strictEqual(byKind("low + 0.01", kinds), 0.01); // the bass is not on channel 2
+  assert.strictEqual(byKind("kick + 0.01", undefined), 0.01); // no kinds: "other"
+  bad({ featherplayVisual: 1, name: "x", groups: { g: { kind: "drum" } }, layers: [{ type: "clear" }] }, "groups.g.kind");
+  bad({ featherplayVisual: 1, name: "x", groups: { g: {} }, layers: [{ type: "clear" }] }, '"kind"');
+  console.log("ok groups by kind");
+}
+
+// ---- kinds from names (players without the core's guesses)
+{
+  const { kindFromName, songKinds } = require(out("visuals/kinds.js"));
+  assert.strictEqual(kindFromName("bass drum"), "drums");
+  assert.strictEqual(kindFromName("Slap bass"), "bass");
+  assert.strictEqual(kindFromName("HH open"), "drums");
+  assert.strictEqual(kindFromName("Slow Strings 1"), "pad");
+  assert.strictEqual(kindFromName("Flute (TG16)"), "lead");
+  assert.strictEqual(kindFromName("that's all"), null);
+  assert.deepStrictEqual(songKinds({ samples: ["Kick", "Her heart is cold"] }), ["drums", "other"]);
+  assert.deepStrictEqual(songKinds({ samples: ["Kick", "x"], kinds: ["drums", "bass"] }), ["drums", "bass"]);
+  assert.deepStrictEqual(songKinds({ samples: ["Kick", "x"], kinds: ["drums", "wobble"] }), ["drums", "other"]);
+  console.log("ok kinds from names");
 }
 
 // ---- the JSON versions draw exactly what the code versions draw

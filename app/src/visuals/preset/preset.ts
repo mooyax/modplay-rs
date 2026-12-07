@@ -5,6 +5,7 @@
 // describes, and loading one can never run code. See docs/visual-presets.md for the format.
 import { BlendMode, PaintStyle, Skia, TileMode, type SkCanvas, type SkImage } from "@shopify/react-native-skia";
 import { HEX, KANA, pickFont } from "../glyphs";
+import { KINDS } from "../kinds";
 import { insColor, type VisualFrame, type VisualModule, type VisualSize, type VisualState } from "../types";
 import { compile, ExprError, type Fn, type Scope } from "./expr";
 
@@ -884,7 +885,7 @@ export function loadPreset(json: unknown, opts: { builtin?: boolean } = {}): Vis
     trebleFrom = r0.num(ao.trebleFrom, "audio.trebleFrom", 60, bassBelow, 120);
     smoothing = r0.num(ao.smoothing, "audio.smoothing", 0.85, 0, 0.999);
   }
-  type Group = { name: string; ins: Set<number> | null; chs: Set<number> | null };
+  type Group = { name: string; ins: Set<number> | null; chs: Set<number> | null; kinds: Set<string> | null };
   const groups: Group[] = [];
   const names = [...GLOBAL, ...MUSIC];
   if (o.groups !== undefined) {
@@ -896,14 +897,20 @@ export function loadPreset(json: unknown, opts: { builtin?: boolean } = {}): Vis
       if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(gn)) throw new PresetError("groups", `"${gn}" is not a valid name`);
       for (const nm of [gn, `${gn}Max`, `${gn}Hit`, `${gn}Att`]) if (names.includes(nm) || CHANNEL.includes(nm)) throw new PresetError("groups", `"${nm}" is already taken`);
       const so = r0.obj(spec, gp);
-      r0.keys(so, gp, ["instruments", "channels"]);
+      r0.keys(so, gp, ["instruments", "channels", "kind"]);
       const list = (v: unknown, p: string) => {
         if (v === undefined) return null;
         if (!Array.isArray(v) || !v.length || v.length > 256 || !v.every((x) => Number.isInteger(x) && x >= 1 && x <= 256)) throw new PresetError(p, "expected a list of numbers 1..256 (as shown in the app)");
         return new Set(v as number[]);
       };
-      const g = { name: gn, ins: list(so.instruments, `${gp}.instruments`), chs: list(so.channels, `${gp}.channels`) };
-      if (!g.ins && !g.chs) throw new PresetError(gp, 'expected "instruments", "channels" or both');
+      const kindList = (v: unknown, p: string) => {
+        if (v === undefined) return null;
+        const a = typeof v === "string" ? [v] : v;
+        if (!Array.isArray(a) || !a.length || !a.every((x) => (KINDS as readonly unknown[]).includes(x))) throw new PresetError(p, `expected one of ${KINDS.map((k) => `"${k}"`).join(", ")}, or a list of them`);
+        return new Set(a as string[]);
+      };
+      const g = { name: gn, ins: list(so.instruments, `${gp}.instruments`), chs: list(so.channels, `${gp}.channels`), kinds: kindList(so.kind, `${gp}.kind`) };
+      if (!g.ins && !g.chs && !g.kinds) throw new PresetError(gp, 'expected "instruments", "channels", "kind" or a mix');
       groups.push(g);
       names.push(gn, `${gn}Max`, `${gn}Hit`, `${gn}Att`);
     }
@@ -974,13 +981,14 @@ export function loadPreset(json: unknown, opts: { builtin?: boolean } = {}): Vis
         s.peak = peak;
         groups.forEach((g, gi) => {
           let total = 0, gmax = 0, hit = 0;
-          const inGroup = (ch: number) => (!g.chs || g.chs.has(ch + 1)) && (!g.ins || g.ins.has(f.instrument[ch] ?? 0));
+          const insOk = (i: number) => (!g.ins || g.ins.has(i)) && (!g.kinds || g.kinds.has(f.kinds?.[i - 1] ?? "other"));
+          const inGroup = (ch: number) => (!g.chs || g.chs.has(ch + 1)) && insOk(f.instrument[ch] ?? 0);
           for (const ch of f.channels) if (inGroup(ch)) {
             const v = f.vu[ch] ?? 0;
             total += v;
             gmax = Math.max(gmax, v);
           }
-          for (const nt of f.notes) if ((!g.chs || g.chs.has(nt.ch + 1)) && (!g.ins || g.ins.has(nt.ins || (f.instrument[nt.ch] ?? 0)))) hit++;
+          for (const nt of f.notes) if ((!g.chs || g.chs.has(nt.ch + 1)) && insOk(nt.ins || (f.instrument[nt.ch] ?? 0))) hit++;
           gAtt[gi] += (total - gAtt[gi]) * k;
           s[g.name] = total;
           s[`${g.name}Max`] = gmax;

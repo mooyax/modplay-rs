@@ -23,6 +23,8 @@ struct State {
     vu_counter: Vec<u32>,
     /// frames rendered since the last mp_vu
     frames_since_vu: u64,
+    /// what each instrument is guessed to be (index = instrument number), see kinds.rs
+    kinds: Vec<kinds::Guess>,
 }
 
 thread_local! {
@@ -86,8 +88,9 @@ pub unsafe extern "C" fn mp_load(data: *const u8, len: usize, rate: u32, stereo_
         Ok(mut p) => {
             p.play_from(0);
             let n = p.num_channels();
+            let kinds = kinds::classify(p.as_ref());
             Box::into_raw(Box::new(MpPlayer {
-                inner: Mutex::new(State { p, rate, stop_at_end: false, vu: vec![0.0; n], vu_counter: vec![0; n], frames_since_vu: 0 }),
+                inner: Mutex::new(State { p, rate, stop_at_end: false, vu: vec![0.0; n], vu_counter: vec![0; n], frames_since_vu: 0, kinds }),
             }))
         }
         Err(e) => {
@@ -195,8 +198,9 @@ fn used_channels(pl: &dyn Player) -> Vec<usize> {
 }
 
 /// Song info as JSON: {"title", "format", "timing", "channels", "orders": [pattern or -1],
-/// "samples": [name], "usedChannels": [channel], "volumeColumn", "protracker", "fileSize",
-/// "rate"}.
+/// "samples": [name], "kinds": [kind], "kindConfidence": [0..1], "usedChannels": [channel],
+/// "volumeColumn", "protracker", "fileSize", "rate"}. "kinds" has one entry per sample /
+/// instrument: "drums", "bass", "lead", "pad" or "other" (also for unused ones).
 #[no_mangle]
 pub unsafe extern "C" fn mp_info_json(p: *const MpPlayer) -> *mut c_char {
     let Some(s) = state(p) else { return std::ptr::null_mut() };
@@ -204,14 +208,19 @@ pub unsafe extern "C" fn mp_info_json(p: *const MpPlayer) -> *mut c_char {
     let orders: Vec<String> = (0..pl.num_orders()).map(|o| pl.order_pattern(o).unwrap_or(-1).to_string()).collect();
     let samples: Vec<String> = (0..pl.num_samples()).map(|i| js(&text(&pl.sample_info(i).name))).collect();
     let used: Vec<String> = used_channels(pl.as_ref()).iter().map(|c| c.to_string()).collect();
+    let guess = |i: i32| s.kinds.get(i as usize + 1).copied();
+    let kinds: Vec<String> = (0..pl.num_samples()).map(|i| js(guess(i).map_or("other", |g| g.kind.name()))).collect();
+    let conf: Vec<String> = (0..pl.num_samples()).map(|i| format!("{:.2}", guess(i).map_or(0.0, |g| g.confidence))).collect();
     to_c(format!(
-        "{{\"title\":{},\"format\":{},\"timing\":{},\"channels\":{},\"orders\":[{}],\"samples\":[{}],\"usedChannels\":[{}],\"volumeColumn\":{},\"protracker\":{},\"fileSize\":{},\"rate\":{}}}",
+        "{{\"title\":{},\"format\":{},\"timing\":{},\"channels\":{},\"orders\":[{}],\"samples\":[{}],\"kinds\":[{}],\"kindConfidence\":[{}],\"usedChannels\":[{}],\"volumeColumn\":{},\"protracker\":{},\"fileSize\":{},\"rate\":{}}}",
         js(&text(&pl.title())),
         js(pl.format_name()),
         js(&pl.timing_text()),
         pl.num_channels(),
         orders.join(","),
         samples.join(","),
+        kinds.join(","),
+        conf.join(","),
         used.join(","),
         pl.has_volume_column(),
         pl.is_protracker(),
@@ -437,5 +446,6 @@ pub unsafe extern "C" fn mp_export_free(e: *mut MpExport) {
     }
 }
 
+pub mod kinds;
 #[cfg(test)]
 mod tests;

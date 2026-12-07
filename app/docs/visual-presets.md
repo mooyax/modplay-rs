@@ -118,14 +118,21 @@ The bands' borders and the smoothing are set with `"audio"` (pitch in semitones 
 
 ### Groups of instruments or channels (`groups`)
 
-A group of instrument numbers or channel numbers (both as shown in the app, from 1) gives values of its own. What an instrument number means differs from song to song, so groups are by number, not by kind ("drums").
+A group of instruments or channels gives values of its own. A group can be made of:
+
+- `kind`: what the instruments are, so the preset works with any song: `"drums"`, `"bass"`, `"lead"` (melodies), `"pad"` (chords and held sounds) or `"other"`, or a list of them
+- `instruments`: instrument numbers, as shown in the app (from 1); what a number means differs from song to song
+- `channels`: channel numbers, as shown in the app (from 1)
 
 ```json
 "groups": {
-  "drums": { "instruments": [1, 2, 3] },
-  "lead": { "channels": [4] }
+  "drums": { "kind": "drums" },
+  "tune": { "kind": ["bass", "lead"] },
+  "left": { "channels": [1, 4] }
 }
 ```
+
+The kind of each instrument is guessed when the song is loaded, from how the patterns use it (one fixed pitch, low lines, chords, held notes), how its sample sounds (noise or a tone, how low, how short) and its name. It is a guess: an instrument that does two jobs, or an unusual sample, can land in the wrong group. Before version 1.1 the app guesses from the names alone, so instruments without a telling name count as `"other"`.
 
 | Name | Contents |
 |---|---|
@@ -134,7 +141,7 @@ A group of instrument numbers or channel numbers (both as shown in the app, from
 | `drumsHit` | how many of the group's notes started in this frame |
 | `drumsAtt` | the total, smoothed |
 
-With both `instruments` and `channels`, only what fits both counts. Up to 8 groups.
+With more than one of `kind`, `instruments` and `channels`, only what fits all of them counts. Up to 8 groups.
 
 ## Variables (`vars`)
 

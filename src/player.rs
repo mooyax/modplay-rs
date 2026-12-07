@@ -48,6 +48,20 @@ pub struct ScopeData {
     pub volume: u8,
 }
 
+/// A sample's waveform for analysis (not playback): the data (mono, -1..1, at most the first
+/// 32768 frames), its loop, and its tuning: written pitch `ref_pitch` (C-0 = 0, the octave as
+/// the pattern shows it) plays the data at `ref_rate` frames per second.
+#[derive(Clone, Debug, Default)]
+pub struct Wave {
+    pub data: Vec<f32>,
+    /// loop start..end in frames
+    pub looped: Option<(usize, usize)>,
+    pub ref_pitch: f32,
+    pub ref_rate: f32,
+}
+
+const WAVE_MAX: usize = 32768;
+
 pub trait Player: Send {
     /// true for the bit-exact ProTracker engine (pt2-clone port), false for libopenmpt
     fn is_protracker(&self) -> bool;
@@ -97,6 +111,11 @@ pub trait Player: Send {
     fn vu(&self, ch: usize) -> VuState;
     /// Real waveform for the quadrascope, if the backend can provide it.
     fn scope(&self, ch: usize) -> Option<ScopeData>;
+    /// The sample instrument `index` (0-based, as in [`Player::sample_info`]) plays for the
+    /// written `pitch`, for analysis. None if the backend cannot tell.
+    fn wave(&self, _index: i32, _pitch: i32) -> Option<Wave> {
+        None
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -296,6 +315,15 @@ impl Player for Pt2Player {
         VuState::Trigger(t.0, t.1)
     }
 
+    fn wave(&self, index: i32, _pitch: i32) -> Option<Wave> {
+        let s = self.engine.song.samples.get(usize::try_from(index).ok()?)?;
+        let off = s.offset.max(0) as usize;
+        let len = (s.length.max(0) as usize).min(WAVE_MAX);
+        let data = self.engine.song.sample_data.get(off..off + len)?.iter().map(|&x| x as f32 / 128.0).collect();
+        let looped = (s.loop_length > 2).then(|| (s.loop_start as usize, (s.loop_start + s.loop_length) as usize));
+        // PAL Paula: C-1 (period 856) plays 3546895 / 856 bytes per second
+        Some(Wave { data, looped, ref_pitch: 12.0, ref_rate: 3546895.0 / 856.0 })
+    }
     fn scope(&self, ch: usize) -> Option<ScopeData> {
         if ch >= PAULA_VOICES {
             return None;
@@ -533,6 +561,21 @@ impl Player for ItEnginePlayer {
         VuState::Level((self.p.level(ch).sqrt() * 48.0 + 0.5).min(48.0) as u8)
     }
 
+    fn wave(&self, index: i32, pitch: i32) -> Option<Wave> {
+        let m = &self.p.m;
+        let i = usize::try_from(index).ok()?;
+        let si = if m.instrument_mode {
+            let k = m.instruments.get(i)?.keyboard[pitch.clamp(0, 119) as usize].1 as usize;
+            k.checked_sub(1)?
+        } else {
+            i
+        };
+        let s = m.samples.get(si)?;
+        let n = s.data_l.len().min(WAVE_MAX);
+        let data = s.data_l[..n].iter().map(|&x| x as f32 / 32768.0).collect();
+        let looped = s.looped.then_some((s.loop_start, s.loop_end));
+        Some(Wave { data, looped, ref_pitch: 60.0, ref_rate: s.c5speed as f32 })
+    }
     fn scope(&self, ch: usize) -> Option<ScopeData> {
         // always Some: this backend has the real waveform (silence = volume 0)
         Some(match self.p.scope(ch) {
@@ -728,6 +771,15 @@ impl Player for XmEnginePlayer {
             return VuState::Level(0);
         }
         VuState::Level((self.p.level(ch).sqrt() * 48.0 + 0.5).min(48.0) as u8)
+    }
+    fn wave(&self, index: i32, pitch: i32) -> Option<Wave> {
+        let ins = self.p.m.instruments.get(usize::try_from(index).ok()? + 1)?.as_ref()?;
+        let s = ins.samples.get(ins.note2sample[pitch.clamp(0, 95) as usize] as usize)?;
+        let n = s.data.len().min(WAVE_MAX);
+        let data = s.data[..n].iter().map(|&x| x as f32 / 32768.0).collect();
+        let looped = (s.loop_type != 0 && s.loop_len > 2).then_some((s.loop_start, s.loop_start + s.loop_len));
+        // FT2: C-4 plays at 8363 Hz, moved by the sample's relative note and finetune
+        Some(Wave { data, looped, ref_pitch: 48.0 - s.relative_note as f32 - s.finetune as f32 / 128.0, ref_rate: 8363.0 })
     }
     fn scope(&self, ch: usize) -> Option<ScopeData> {
         Some(match self.p.scope(ch) {

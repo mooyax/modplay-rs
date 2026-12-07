@@ -17,6 +17,9 @@ export type VisualFrame = {
   scopes: number[][];
   /** the instrument heard last on each channel (for colours) */
   instrument: number[];
+  /** what each instrument is (index = instrument number - 1): "drums", "bass", "lead",
+   *  "pad" or "other" (see kinds.ts) */
+  kinds?: string[];
   /** the cells of each new row since the last frame: one 8-character text per channel */
   rows: string[][];
   /** the song's overall level, smoothed, 0..1 */

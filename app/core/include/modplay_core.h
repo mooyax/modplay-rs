@@ -31,6 +31,7 @@ int32_t mp_ended(const MpPlayer *p);
 void mp_play_from(const MpPlayer *p, int32_t order);
 
 /* {"title","format","timing","channels","orders":[pattern or -1],"samples":[name],
+    "kinds":["drums"|"bass"|"lead"|"pad"|"other"],"kindConfidence":[0..1],"usedChannels",
     "volumeColumn","protracker","fileSize","rate"} */
 char *mp_info_json(const MpPlayer *p);
 /* {"playing","order","pattern","row","rows","speed","bpm","seconds","ended"} */

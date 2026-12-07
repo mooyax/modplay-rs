@@ -11,6 +11,7 @@
   },
   "files": [
     "../../src/visuals/preset/preset.ts",
+    "../../src/visuals/kinds.ts",
     "../../src/visuals/bobs.ts",
     "../../src/visuals/copper.ts",
     "../../src/visuals/milk.ts",
