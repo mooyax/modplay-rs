@@ -1,0 +1,116 @@
+// Tests of the visual presets (node tests/visual-presets/run.js, from app/):
+// - the calculator (expr.ts): results, and that unknown names and functions are refused
+// - preset errors name the field that is wrong
+// - the JSON versions of copper, bobs and milk make exactly the same drawing calls as the code
+//   versions (with a stand-in for Skia that records every call), over many frames, two
+//   channel counts and two view sizes
+// - speed of bobs.json with 64 channels
+// It compiles the sources with tsc into a temporary folder first.
+const { execFileSync } = require("child_process");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const here = __dirname;
+const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "presets-"));
+execFileSync(process.execPath, [require.resolve("typescript/bin/tsc"), "-p", path.join(here, "tsconfig.json"), "--outDir", outDir], { stdio: "inherit" });
+const out = (p) => path.join(outDir, p);
+const Module = require("module");
+const fake = require(path.join(here, "fake-skia.js"));
+const orig = Module._resolveFilename;
+Module._resolveFilename = function (req, ...a) { return req === "@shopify/react-native-skia" ? path.join(here, "fake-skia.js") : orig.call(this, req, ...a); };
+const { loadPreset, PresetError } = require(out("visuals/preset/preset.js"));
+const { compile } = require(out("visuals/preset/expr.js"));
+const assert = require("assert");
+const P = (f) => require(path.join(here, "../../src/visuals/presets", f));
+
+// ---- the calculator
+const E = (src, s = {}, names = Object.keys(s)) => compile(src, names)(s);
+assert.strictEqual(E("1 + 2*3"), 7);
+assert.strictEqual(E("-(2+3)*2"), -10);
+assert.strictEqual(E("2 - 3 - 4"), -5);
+assert.strictEqual(E("8/2/2"), 2);
+assert.strictEqual(E("mod(-1, 4)"), 3);
+assert.strictEqual(E("if(x > 1, 10, 20)", { x: 2 }), 10);
+assert.strictEqual(E("x > 1 ? 10 : 20", { x: 0 }), 20);
+assert.strictEqual(E("1/0"), 0);
+assert.strictEqual(E("sqrt(-1)"), 0);
+assert.strictEqual(E("max(1, 5, 3)"), 5);
+assert.strictEqual(E("!0 && 1"), 1);
+assert.strictEqual(E("pi"), Math.PI);
+assert.strictEqual(E("1e3 + .5"), 1000.5);
+assert.strictEqual(E(3), 3);
+for (const [src, msg] of [["foo + 1", 'unknown name "foo"'], ["eval(1)", 'unknown function "eval"'], ["1 +", "unexpected end"], ["(1", 'expected ")"'], ["sin(1, 2)", "sin needs 1 value"], ["1 2", 'unexpected "2"'], ["'a'", "unexpected \"'\""], ["", "empty expression"], ["constructor", 'unknown name "constructor"'], ["__proto__", 'unknown name "__proto__"']]) {
+  assert.throws(() => compile(src, []), (e) => e.message.includes(msg), src);
+}
+
+// ---- preset errors name the field
+const bad = (j, msg) => assert.throws(() => loadPreset(j), (e) => e instanceof PresetError && e.message.includes(msg), msg);
+bad({}, "featherplayVisual");
+bad({ featherplayVisual: 1, name: "x", layers: [{ type: "laser" }] }, "layers[0].type");
+bad({ featherplayVisual: 1, name: "x", layers: [{ type: "fade", alpha: "vu +" }] }, "layers[0].alpha");
+bad({ featherplayVisual: 1, name: "x", layers: [{ type: "fade", alpha: 1, blend: 2 }] }, 'unknown field "blend"');
+bad({ featherplayVisual: 1, name: "x", layers: [{ type: "points", shapes: [{ x: "q" }] }] }, 'layers[0].shapes[0].x: unknown name "q"');
+bad({ featherplayVisual: 1, name: "x", layers: [{ type: "feedback", layers: [{ type: "feedback", layers: [{ type: "clear" }] }] }] }, "cannot be inside");
+bad({ featherplayVisual: 1, name: "x", vars: { time: {} }, layers: [{ type: "clear" }] }, "already taken");
+
+// ---- the JSON versions draw exactly what the code versions draw
+function frames(n, chans) {
+  const out = [];
+  let order = 0;
+  for (let t = 0; t < n; t++) {
+    if (t % 37 === 0) order++;
+    const notes = t % 5 === 0 ? [{ ch: chans[t % chans.length], ins: 1 + (t % 4), pitch: 30 + (t % 30) }] : [];
+    const vu = [], scopes = [], instrument = [];
+    chans.forEach((ch, i) => {
+      vu[ch] = Math.abs(Math.sin(t * 0.1 + i));
+      scopes[ch] = Array.from({ length: 40 }, (_, j) => Math.sin(j * 0.3 + t * 0.2 + i));
+      instrument[ch] = 1 + ((i + Math.floor(t / 20)) % 5);
+    });
+    out.push({ time: t / 60, notes, vu, scopes, instrument, rows: [], energy: 0.5 + 0.5 * Math.sin(t * 0.05), channels: chans, order, row: t % 64, title: "t" });
+  }
+  return out;
+}
+function seeded() { let x = 12345; return () => ((x = (x * 1103515245 + 12345) % 2147483648) / 2147483648); }
+function record(mod, size, fr) {
+  const log = [];
+  fake.setSurfaceLog(log);
+  Math.random = seeded();
+  const st = mod.create(size);
+  const c = fake.Canvas(log, "screen");
+  fr.forEach((f, i) => { log.push(["frame", i]); st.draw(c, f); });
+  return log;
+}
+const cases = [
+  ["copper", require(out("visuals/copper.js")).copper, "copper.json"],
+  ["bobs", require(out("visuals/bobs.js")).bobs, "bobs.json"],
+  ["milk", require(out("visuals/milk.js")).milk, "milk.json"],
+];
+for (const [name, ts, file] of cases) {
+  const js = loadPreset(P(file));
+  for (const chans of [[0, 1, 2, 3], [0, 2, 3, 5, 6, 7, 9, 11, 12, 13]]) {
+    for (const size of [{ w: 390, h: 600, scale: 3 }, { w: 844, h: 390, scale: 3 }]) {
+      const fr = frames(240, chans);
+      const a = record(ts, size, fr), b = record(js, size, fr);
+      assert.strictEqual(b.length, a.length, `${name}: ${b.length} calls vs ${a.length}`);
+      for (let i = 0; i < a.length; i++) {
+        if (JSON.stringify(a[i]) !== JSON.stringify(b[i])) {
+          console.log(name, "differs at", i, "\nTS  ", JSON.stringify(a[i]).slice(0, 400), "\nJSON", JSON.stringify(b[i]).slice(0, 400));
+          process.exit(1);
+        }
+      }
+      console.log(`ok ${name}  ${chans.length}ch ${size.w}x${size.h}  ${a.length} calls identical`);
+    }
+  }
+}
+
+// ---- speed: 96 points, all expressions, 64 channels
+const big = loadPreset(P("bobs.json"));
+const many = Array.from({ length: 64 }, (_, i) => i);
+const fr = frames(600, many);
+fake.setSurfaceLog([]);
+const st = big.create({ w: 390, h: 600, scale: 3 });
+const c = fake.Canvas([], "x");
+const t0 = process.hrtime.bigint();
+fr.forEach((f) => st.draw(c, f));
+console.log("bobs.json 600 frames:", Number(process.hrtime.bigint() - t0) / 1e6 / 600, "ms per frame (node, with fake drawing)");
+console.log("all ok");

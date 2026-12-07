@@ -1,0 +1,47 @@
+{
+  "featherplayVisual": 1,
+  "id": "bobs-json",
+  "name": { "ja": "ベクターボブ（JSON）", "en": "Vector bobs (JSON)" },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "vars": {
+    "turnY": { "add": "0.006 + energy*0.05" },
+    "turnX": { "add": "0.004 + energy*0.03 + lowNote*0.04" }
+  },
+  "layers": [
+    { "type": "fade", "alpha": 0.28 },
+    {
+      "type": "points",
+      "count": 96,
+      "channel": "mod(i, channels)",
+      "shapes": [
+        { "name": "knot",
+          "let": { "u": "i/n*6.283", "r": "1 + 0.45*cos(3*u)" },
+          "x": "r*cos(2*u)*0.75", "y": "r*sin(2*u)*0.75", "z": "0.45*sin(3*u)" },
+        { "name": "sphere",
+          "let": { "yy": "1 - 2*(i + 0.5)/n", "r": "sqrt(1 - yy*yy)", "a": "i*2.39996" },
+          "x": "cos(a)*r", "y": "yy", "z": "sin(a)*r" },
+        { "name": "cube",
+          "let": { "e": "ceil(cbrt(n))", "cx": "mod(i, e)", "cy": "mod(floor(i/e), e)", "cz": "floor(i/e/e)" },
+          "x": "cx/(e-1)*1.6 - 0.8", "y": "cy/(e-1)*1.6 - 0.8", "z": "cz/(e-1)*1.6 - 0.8" },
+        { "name": "double helix",
+          "let": { "u": "i/n", "a": "u*6.283*4", "s": "if(mod(i, 2), 1, -1)" },
+          "x": "cos(a)*0.55*s", "y": "u*2 - 1", "z": "sin(a)*0.55*s" },
+        { "name": "flower",
+          "let": { "u": "i/n*6.283", "r": "0.35 + 0.65*abs(cos(2.5*u))" },
+          "x": "cos(u)*r", "y": "sin(u)*r", "z": "sin(5*u)*0.25" },
+        { "name": "wave grid",
+          "let": { "e": "ceil(sqrt(n))", "gx": "mod(i, e)/(e-1)*2 - 1", "gz": "floor(i/e)/(e-1)*2 - 1" },
+          "x": "gx", "y": "sin(gx*3 + time*4)*cos(gz*3)*0.4", "z": "gz" }
+      ],
+      "morph": { "on": "order", "pick": "random", "speed": "0.012 + energy*0.03" },
+      "flash": { "decay": 0.86 },
+      "spread": "1 + flash*0.45",
+      "rotate": { "y": "turnY", "x": "turnX" },
+      "radius": "0.4 + energy*0.15",
+      "size": "10 + vu*26 + flash*18",
+      "sprite": "glow",
+      "color": "instrument"
+    }
+  ]
+}
