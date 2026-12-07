@@ -1,9 +1,9 @@
-// Sample visual presets (JSON, see docs/visual-presets.md): the copper bars, the MilkDrop style
-// and the vector bobs written as presets (they draw exactly like the built-in ones). They are
-// not in the list until added from the settings ("Add the samples"), the same way as a preset
-// file is imported: they show what a preset can do and are a start for one's own.
+// The built-in visual presets (JSON, see docs/visual-presets.md): the copper bars, the MilkDrop
+// style and the vector bobs. They draw exactly like the code versions they replaced (copper.ts,
+// milk.ts, bobs.ts, kept for the test that checks it: tests/visual-presets/run.js). A built-in
+// preset can be exported from the settings, as the start of one's own.
 import bobs from "./bobs.json";
 import copper from "./copper.json";
 import milk from "./milk.json";
 
-export const SAMPLE_PRESETS: unknown[] = [copper, milk, bobs];
+export const BUILTIN_PRESETS: Record<string, unknown> = { copper, milk, bobs };

@@ -394,8 +394,12 @@ function readLayers(r: Reader, v: unknown, path: string, size: VisualSize, depth
 
 type Var = { name: string; init: number; add?: Fn; set?: Fn };
 
-/** reads a preset (parsed JSON); throws PresetError, with the path of the field, if it is not valid */
-export function loadPreset(json: unknown): VisualModule {
+/**
+ * reads a preset (parsed JSON); throws PresetError, with the path of the field, if it is not valid.
+ * A built-in preset keeps its id as it is; the user's get "preset:<id>" (so they never take the
+ * place of a built-in one).
+ */
+export function loadPreset(json: unknown, opts: { builtin?: boolean } = {}): VisualModule {
   const r0 = new Reader([]);
   const o = r0.obj(json, "");
   r0.keys(o, "", ["featherplayVisual", "id", "name", "author", "license", "vars", "layers"]);
@@ -434,7 +438,7 @@ export function loadPreset(json: unknown): VisualModule {
   build({ w: 400, h: 400, scale: 1 }); // every error now, not when it is first drawn
 
   const slug = name.en.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "visual";
-  const id = `preset:${(o.id as string | undefined) ?? slug}`;
+  const id = opts.builtin ? ((o.id as string | undefined) ?? slug) : `preset:${(o.id as string | undefined) ?? slug}`;
   return {
     id,
     name,

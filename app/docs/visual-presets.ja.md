@@ -7,8 +7,8 @@
 ## 使い方
 
 - **読み込む：** 設定の「ビジュアルプリセット」→「プリセットを読み込む」でファイルを選ぶか、「ファイル」アプリなどからファイルを Featherplay で開きます。読み込んだプリセットは、ビジュアルの選択肢の後ろに加わります
-- **見本：** 「見本のプリセットを加える」で、下の3つが加わります。自分のプリセットの出発点にしてください
-- **書き出す・削除する：** 設定の一覧でプリセットを長押し（または「⋯」）
+- **組み込みのプリセット：** コッパーバー・MilkDrop 風・ベクターボブは、それ自体がプリセットです。設定の一覧から書き出せるので、自分のプリセットの出発点にしてください
+- **書き出す・削除する：** 設定の一覧でプリセットを長押し（または「⋯」）。組み込みのものは書き出しだけできます
 - **共有：** 書き出したファイルを、メールや GitHub などで渡してください。アプリの中には共有の場はありません
 
 > 形式は `"featherplayVisual": 1` です。今後、レイヤーの種類は増えても、今の書き方はそのまま使えるようにします。
@@ -37,7 +37,7 @@
 }
 ```
 
-見本のプリセットは、コッパーバー・MilkDrop 風・ベクターボブをプリセットで書き直したものです（[`copper.json`](../src/visuals/presets/copper.json)、[`milk.json`](../src/visuals/presets/milk.json)、[`bobs.json`](../src/visuals/presets/bobs.json)）。コード版と**まったく同じ描画**になることをテストで確かめています（`app/tests/visual-presets/run.js`）。
+組み込みのプリセットは、コッパーバー・MilkDrop 風・ベクターボブです（[`copper.json`](../src/visuals/presets/copper.json)、[`milk.json`](../src/visuals/presets/milk.json)、[`bobs.json`](../src/visuals/presets/bobs.json)）。もとのコード版（`copper.ts` など）と**まったく同じ描画**になることをテストで確かめています（`app/tests/visual-presets/run.js`）。
 
 ## ファイルの形
 

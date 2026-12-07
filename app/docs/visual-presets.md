@@ -7,8 +7,8 @@ A visual preset is a visual written as **data (JSON)**. Unlike a module written 
 ## Using presets
 
 - **Import:** in the settings, "Visual presets" → "Import a preset" and pick the file, or open the file with Featherplay from the Files app or another app. An imported preset is added after the built-in effects of the Visual view
-- **Samples:** "Add the sample presets" adds the three below, a start for your own
-- **Export / remove:** long-press a preset in the settings list (or tap "⋯")
+- **Built-in presets:** the copper bars, the MilkDrop style and the vector bobs are presets themselves. Export one from the settings list as the start of your own
+- **Export / remove:** long-press a preset in the settings list (or tap "⋯"); a built-in one can only be exported
 - **Sharing:** pass the exported file on by mail, GitHub and so on; the app has no place for sharing inside it
 
 > The format is `"featherplayVisual": 1`. More layer types may come; what is written now will keep working.
@@ -37,7 +37,7 @@ A visual preset is a visual written as **data (JSON)**. Unlike a module written 
 }
 ```
 
-The sample presets are the copper bars, the MilkDrop style and the vector bobs rewritten as presets ([`copper.json`](../src/visuals/presets/copper.json), [`milk.json`](../src/visuals/presets/milk.json), [`bobs.json`](../src/visuals/presets/bobs.json)). A test checks that they draw **exactly the same** as the code versions (`app/tests/visual-presets/run.js`).
+The built-in presets are the copper bars, the MilkDrop style and the vector bobs ([`copper.json`](../src/visuals/presets/copper.json), [`milk.json`](../src/visuals/presets/milk.json), [`bobs.json`](../src/visuals/presets/bobs.json)). A test checks that they draw **exactly the same** as the code versions they replaced (`copper.ts` and so on) (`app/tests/visual-presets/run.js`).
 
 ## The file
 

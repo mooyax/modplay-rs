@@ -289,14 +289,22 @@ export function removeVisual(id: string) {
   if (f.exists) f.delete();
 }
 
-/** A visual preset as a file in the cache folder (to share): a copy of the file it came from. */
-export function visualToFile(id: string): string | null {
-  const src = new File(visualsDir(), `${fileId(id)}.json`);
-  if (!src.exists) return null;
+/**
+ * A visual preset as a file in the cache folder (to share): a copy of the file it came from, or
+ * for a built-in preset its JSON (given).
+ */
+export function visualToFile(id: string, builtinJson?: unknown): string | null {
+  let text: string;
+  if (builtinJson !== undefined) text = JSON.stringify(builtinJson, null, 2) + "\n";
+  else {
+    const src = new File(visualsDir(), `${fileId(id)}.json`);
+    if (!src.exists) return null;
+    text = src.textSync();
+  }
   const f = new File(Paths.cache, `${fileId(id)}.featherplay-visual.json`);
   if (f.exists) f.delete();
   f.create();
-  f.write(src.textSync());
+  f.write(text);
   return f.uri;
 }
 

@@ -1,7 +1,7 @@
 {
   "featherplayVisual": 1,
-  "id": "sample-milk",
-  "name": { "ja": "MilkDrop 風（プリセットの見本）", "en": "MilkDrop style (sample preset)" },
+  "id": "milk",
+  "name": { "ja": "MilkDrop 風", "en": "MilkDrop style" },
   "author": "Featherplay",
   "license": "CC0-1.0",
   "vars": {
