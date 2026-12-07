@@ -18,6 +18,7 @@ function Canvas(log, tag) {
     drawImage: (img, x, y, p) => L("drawImage", img, x, y, p),
     drawImageRect: (img, s, d, p) => L("drawImageRect", img, s, d, p),
     drawPath: (path, p) => L("drawPath", path.ops, p),
+    drawCircle: (x, y, r, p) => L("drawCircle", x, y, r, p),
     drawText: (t, x, y, p, font) => L("drawText", t, x, y, p, font && font.size),
     save: () => L("save"), restore: () => L("restore"),
     translate: (x, y) => L("translate", x, y), rotate: (a, x, y) => L("rotate", a, x, y), scale: (x, y) => L("scale", x, y),

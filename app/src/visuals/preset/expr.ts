@@ -39,6 +39,8 @@ const FUNCS: Record<string, { n: number | [number, number]; f: (...a: number[]) 
   clamp: { n: 3, f: (a, lo, hi) => Math.min(hi, Math.max(lo, a)) },
   mix: { n: 3, f: (a, b, t) => a + (b - a) * t },
   step: { n: 2, f: (edge, a) => (a < edge ? 0 : 1) },
+  /** a random number 0..1 (a new one every time it is worked out) */
+  rand: { n: 0, f: () => Math.random() },
   smoothstep: { n: 3, f: (e0, e1, a) => { const t = Math.min(1, Math.max(0, (a - e0) / (e1 - e0 || 1))); return t * t * (3 - 2 * t); } },
 };
 
@@ -197,8 +199,9 @@ export function compile(src: string | number, names: Iterable<string>): Fn {
         const fn = has(FUNCS, t.v) ? FUNCS[t.v] : undefined;
         if (!fn) fail(`unknown function "${t.v}"`, t);
         const [lo, hi] = typeof fn!.n === "number" ? [fn!.n, fn!.n] : fn!.n;
-        if (args.length < lo || args.length > hi) fail(`${t.v} needs ${lo === hi ? lo : `${lo} to ${hi}`} value${hi > 1 ? "s" : ""}`, t);
+        if (args.length < lo || args.length > hi) fail(hi === 0 ? `${t.v} takes no values: ${t.v}()` : `${t.v} needs ${lo === hi ? lo : `${lo} to ${hi}`} value${hi > 1 ? "s" : ""}`, t);
         const f = fn!.f;
+        if (args.length === 0) return () => f();
         if (args.length === 1) { const [a] = args; return (s) => f(a(s)); }
         if (args.length === 2) { const [a, b] = args; return (s) => f(a(s), b(s)); }
         if (args.length === 3) { const [a, b, c] = args; return (s) => f(a(s), b(s), c(s)); }

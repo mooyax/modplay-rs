@@ -468,6 +468,328 @@ function rainLayer(r: Reader, o: Json, path: string, size: VisualSize, depth: nu
   };
 }
 
+/**
+ * The time step of the aurora-style layers: the seconds since the last frame, 0.016 at first,
+ * at most 0.05 (so a pause does not throw everything far).
+ */
+function stepper() {
+  let last = -1;
+  return (f: VisualFrame) => {
+    const dt = last < 0 ? 0.016 : Math.min(0.05, Math.max(0, f.time - last));
+    last = f.time;
+    return dt;
+  };
+}
+
+/** the whole view in a vertical gradient */
+function gradientLayer(r: Reader, o: Json, path: string): Layer {
+  r.keys(o, path, ["type", "colors", "stops"]);
+  if (!Array.isArray(o.colors) || o.colors.length < 2 || o.colors.length > 8) throw new PresetError(`${path}.colors`, "expected 2 to 8 colours, top to bottom");
+  const colors = o.colors.map((c, i) => r.color(c, `${path}.colors[${i}]`, "#000000"));
+  if (colors.includes("instrument")) throw new PresetError(`${path}.colors`, 'expected colours like "#060a18"');
+  let stops: number[] | null = null;
+  if (o.stops !== undefined) {
+    if (!Array.isArray(o.stops) || o.stops.length !== colors.length) throw new PresetError(`${path}.stops`, "expected one stop 0..1 per colour");
+    stops = o.stops.map((v, i) => r.num(v, `${path}.stops[${i}]`, 0, 0, 1));
+  }
+  const paint = Skia.Paint();
+  let made = "";
+  return {
+    draw(c, _f, _s, ctx) {
+      const key = `${ctx.w}x${ctx.h}`;
+      if (made !== key) {
+        made = key;
+        paint.setShader(Skia.Shader.MakeLinearGradient({ x: 0, y: 0 }, { x: 0, y: ctx.h }, colors.map((v) => Skia.Color(v)), stops, TileMode.Clamp));
+      }
+      c.drawRect(Skia.XYWHRect(0, 0, ctx.w, ctx.h), paint);
+    },
+  };
+}
+
+/** fixed points of light, placed at random once; their brightness is an expression */
+function starsLayer(r: Reader, o: Json, path: string): Layer {
+  r.keys(o, path, ["type", "count", "top", "radius", "alpha", "color"]);
+  const count = Math.round(r.num(o.count, `${path}.count`, 110, 1, 1000));
+  const top = r.num(o.top, `${path}.top`, 0.85, 0, 1);
+  let rMin = 0.6, rMax = 1.9;
+  if (o.radius !== undefined) {
+    if (!Array.isArray(o.radius) || o.radius.length !== 2) throw new PresetError(`${path}.radius`, "expected [smallest, largest] in points");
+    rMin = r.num(o.radius[0], `${path}.radius[0]`, 0.6, 0, 50);
+    rMax = r.num(o.radius[1], `${path}.radius[1]`, 1.9, rMin, 50);
+  }
+  const alpha = r.expr(o.alpha, `${path}.alpha`, ["p", "size"], "0.18 + 0.5*abs(sin(p + time*(0.6 + energy*2)))");
+  const color = r.color(o.color, `${path}.color`, "#cfe4ff");
+  if (color === "instrument") throw new PresetError(`${path}.color`, 'expected a colour like "#cfe4ff"');
+  const stars: { x: number; y: number; r: number; p: number }[] = [];
+  // (the spread rounded, so that [0.6, 1.9] gives exactly 1.3 and not 1.2999999999999998)
+  const spread = Math.round((rMax - rMin) * 1e9) / 1e9;
+  for (let i = 0; i < count; i++) stars.push({ x: Math.random(), y: Math.random() * top, r: rMin + Math.random() * spread, p: Math.random() * 6.283 });
+  const dot = Skia.Paint();
+  return {
+    draw(c, _f, s, ctx) {
+      for (const st of stars) {
+        s.p = st.p;
+        s.size = st.r;
+        dot.setColor(Skia.Color(color));
+        dot.setAlphaf(Math.min(1, Math.max(0, alpha(s))));
+        c.drawCircle(st.x * ctx.w, st.y * ctx.h, st.r, dot);
+      }
+    },
+  };
+}
+
+/** a ring from the centre at every new song position (order), growing and fading */
+function ringsLayer(r: Reader, o: Json, path: string): Layer {
+  r.keys(o, path, ["type", "max", "speed", "fade", "alpha", "width", "color"]);
+  const max = Math.round(r.num(o.max, `${path}.max`, 5, 1, 32));
+  const speed = r.num(o.speed, `${path}.speed`, 0.55, 0, 10);
+  const fadeRate = r.num(o.fade, `${path}.fade`, 0.9, 0, 100);
+  const alpha = r.num(o.alpha, `${path}.alpha`, 0.35, 0, 1);
+  const width = r.num(o.width, `${path}.width`, 2, 0, 50);
+  const color = r.color(o.color, `${path}.color`, "#ffffff");
+  if (color === "instrument") throw new PresetError(`${path}.color`, 'expected a colour like "#ffffff"');
+  const rings = Array.from({ length: max }, () => ({ r: 0, life: 0 }));
+  let next = 0, lastOrder = -1;
+  const step = stepper();
+  const paint = Skia.Paint();
+  paint.setStyle(PaintStyle.Stroke);
+  paint.setStrokeWidth(width);
+  paint.setColor(Skia.Color(color));
+  return {
+    draw(c, f, _s, ctx) {
+      const dt = step(f);
+      if (lastOrder >= 0 && f.order !== lastOrder) {
+        const g = rings[next];
+        next = (next + 1) % max;
+        g.r = 0;
+        g.life = 1;
+      }
+      lastOrder = f.order;
+      for (const g of rings) {
+        if (g.life <= 0) continue;
+        g.r += dt * Math.max(ctx.w, ctx.h) * speed;
+        g.life -= dt * fadeRate;
+        paint.setAlphaf(Math.max(0, g.life) * alpha);
+        c.drawCircle(ctx.w / 2, ctx.h / 2, g.r, paint);
+      }
+    },
+  };
+}
+
+const NOTE = ["pitch", "ins", "ch"];
+const noteScope = (s: Scope, f: VisualFrame, n: { ch: number; ins: number; pitch: number }) => {
+  s.pitch = n.pitch;
+  s.ins = n.ins || (f.instrument[n.ch] ?? 0);
+  s.ch = n.ch;
+};
+
+/** a thin line down the view for every note, at an x of the note (its pitch by default) */
+function beamsLayer(r: Reader, o: Json, path: string): Layer {
+  r.keys(o, path, ["type", "x", "width", "alpha", "color"]);
+  const x = r.expr(o.x, `${path}.x`, NOTE, "clamp((pitch - 24) / 60, 0, 1)");
+  const width = r.num(o.width, `${path}.width`, 2, 0, 100);
+  const alpha = r.expr(o.alpha, `${path}.alpha`, NOTE, 0.1);
+  const color = r.color(o.color, `${path}.color`, "instrument");
+  const paint = Skia.Paint();
+  return {
+    draw(c, f, s, ctx) {
+      for (const n of f.notes) {
+        noteScope(s, f, n);
+        const px = ctx.w * x(s);
+        paint.setColor(Skia.Color(colorOf(color, s.ins)));
+        paint.setAlphaf(Math.min(1, Math.max(0, alpha(s))));
+        c.drawRect(Skia.XYWHRect(px - width / 2, 0, width, ctx.h), paint);
+      }
+    },
+  };
+}
+
+/**
+ * A wavy band per channel across the view (aurora curtains): its y at each point is an
+ * expression of the point (u, 0..1 across), the channel and its waveform; the band is stroked
+ * once or more (glow, body, edge), with thin rays hanging under it.
+ */
+function ribbonLayer(r: Reader, o: Json, path: string): Layer {
+  r.keys(o, path, ["type", "flow", "base", "amp", "sway", "y", "segments", "strokes", "rays", "flash", "color"]);
+  const CH = ["i", "n", "ch", "vu", "flash", "ins", "flow"];
+  const flowRate = r.expr(o.flow, `${path}.flow`, [], "0.25 + energy*1.6");
+  const base = r.expr(o.base, `${path}.base`, CH, "n == 1 ? h*0.30 : h*(0.10 + (0.52*i)/(n - 1))");
+  const amp = r.expr(o.amp, `${path}.amp`, CH, "h*(0.025 + vu*0.05 + energy*0.02)");
+  const sway = r.expr(o.sway, `${path}.sway`, CH, "flow*(0.7 + i*0.11) + i*1.7");
+  const SAMPLE = [...CH, "base", "amp", "sway", "u", "scope"];
+  const yFn = r.expr(o.y, `${path}.y`, SAMPLE, "base + sin(u*5.1 + sway)*amp + sin(u*11.7 - sway*1.6)*amp*0.45 + scope*h*(0.02 + vu*0.05)");
+  const segments = r.expr(o.segments, `${path}.segments`, ["n"], "n > 16 ? 24 : 48");
+  const color = r.color(o.color, `${path}.color`, "instrument");
+  let flashDecay = 0.02;
+  if (o.flash !== undefined) {
+    const fo = r.obj(o.flash, `${path}.flash`);
+    r.keys(fo, `${path}.flash`, ["perSecond"]);
+    flashDecay = r.num(fo.perSecond, `${path}.flash.perSecond`, 0.02, 0, 1);
+  }
+  type Stroke = { width: Fn; alpha: Fn };
+  const strokesSrc = o.strokes ?? [
+    { width: "16 + vu*30 + flash*10", alpha: "0.045 + vu*0.05" },
+    { width: "6 + vu*13 + flash*5", alpha: "0.13 + vu*0.22 + flash*0.18" },
+    { width: 1.6, alpha: "0.35 + vu*0.4 + flash*0.25" },
+  ];
+  if (!Array.isArray(strokesSrc) || !strokesSrc.length || strokesSrc.length > 6) throw new PresetError(`${path}.strokes`, "expected 1 to 6 strokes");
+  const strokes: Stroke[] = strokesSrc.map((v, i) => {
+    const sp = `${path}.strokes[${i}]`;
+    const so = r.obj(v, sp);
+    r.keys(so, sp, ["width", "alpha"]);
+    return { width: r.expr(so.width, `${sp}.width`, CH, 2), alpha: r.expr(so.alpha, `${sp}.alpha`, CH, 1) };
+  });
+  let rays: { when: Fn; every: number; width: number; alpha: Fn; length: Fn } | null = null;
+  const raysSrc = o.rays === undefined ? {} : o.rays;
+  if (raysSrc !== false) {
+    const ro = r.obj(raysSrc, `${path}.rays`);
+    r.keys(ro, `${path}.rays`, ["when", "every", "width", "alpha", "length"]);
+    rays = {
+      when: r.expr(ro.when, `${path}.rays.when`, ["n"], "n <= 16"),
+      every: Math.round(r.num(ro.every, `${path}.rays.every`, 4, 1, 64)),
+      width: r.num(ro.width, `${path}.rays.width`, 1.5, 0, 50),
+      alpha: r.expr(ro.alpha, `${path}.rays.alpha`, CH, "0.05 + vu*0.06 + flash*0.05"),
+      length: r.expr(ro.length, `${path}.rays.length`, SAMPLE, "h*(0.16 + vu*0.30 + flash*0.12) * (0.7 + 0.3*sin(u*21 + sway*2))"),
+    };
+  }
+  const step = stepper();
+  const flash: number[] = [];
+  let flow = 0;
+  const curtain = Skia.Paint();
+  curtain.setStyle(PaintStyle.Stroke);
+  curtain.setAntiAlias(true);
+  const ray = Skia.Paint();
+  return {
+    draw(c, f, s, ctx) {
+      const dt = step(f);
+      flow += dt * flowRate(s);
+      for (const nt of f.notes) flash[nt.ch] = 1;
+      const chans = f.channels.length ? f.channels : [0];
+      const n = chans.length;
+      s.n = n;
+      s.flow = flow;
+      const seg = Math.max(1, Math.round(segments(s)));
+      const sample = (sc: number[] | undefined, u: number) => {
+        s.u = u;
+        s.scope = sc && sc.length ? sc[Math.min(sc.length - 1, Math.floor(u * sc.length))] : 0;
+        return yFn(s);
+      };
+      for (let ci = n - 1; ci >= 0; ci--) {
+        const ch = chans[ci];
+        s.i = ci;
+        s.ch = ch;
+        s.vu = f.vu[ch] ?? 0;
+        s.flash = flash[ch] = (flash[ch] ?? 0) * Math.pow(flashDecay, dt);
+        s.ins = f.instrument[ch] ?? 0;
+        const col = Skia.Color(colorOf(color, s.ins));
+        s.base = base(s);
+        s.amp = amp(s);
+        s.sway = sway(s);
+        const sc = f.scopes[ch];
+        const p = Skia.Path.Make();
+        for (let k = 0; k <= seg; k++) {
+          const u = k / seg;
+          const y = sample(sc, u);
+          const x = u * ctx.w;
+          if (k === 0) p.moveTo(x, y);
+          else p.lineTo(x, y);
+        }
+        if (rays && rays.when(s)) {
+          ray.setColor(col);
+          ray.setAlphaf(Math.min(1, Math.max(0, rays.alpha(s))));
+          for (let k = 0; k <= seg; k += rays.every) {
+            const u = k / seg;
+            const y = sample(sc, u);
+            c.drawRect(Skia.XYWHRect(u * ctx.w, y, rays.width, rays.length(s)), ray);
+          }
+        }
+        for (const st of strokes) {
+          curtain.setColor(col);
+          curtain.setStrokeWidth(st.width(s));
+          curtain.setAlphaf(Math.min(1, Math.max(0, st.alpha(s))));
+          c.drawPath(p, curtain);
+        }
+      }
+    },
+  };
+}
+
+/**
+ * Particles let loose by notes: each burst (a list) sets where a particle starts, how it moves
+ * and how big it is (expressions of the note; rand() for scatter). They fall with gravity, fade
+ * with their life and are drawn as dots in the note's instrument colour.
+ */
+function sparksLayer(r: Reader, o: Json, path: string): Layer {
+  r.keys(o, path, ["type", "max", "gravity", "bursts", "life", "alpha", "radius", "color"]);
+  const max = Math.round(r.num(o.max, `${path}.max`, 240, 1, 2000));
+  const gravity = r.num(o.gravity, `${path}.gravity`, 14, -1000, 1000);
+  const color = r.color(o.color, `${path}.color`, "instrument");
+  const BURST = [...NOTE, "px"];
+  const burstsSrc = o.bursts ?? [
+    { count: 6, x: "px + (rand() - 0.5)*14", y: "h*0.10 + rand()*h*0.2", vx: "(rand() - 0.5)*22", vy: "26 + rand()*55", size: "1.2 + rand()*2.2" },
+    { count: 1, when: "pitch < 36", x: "px", y: "h*0.78", vx: 0, vy: -6, size: "26 + rand()*20" },
+  ];
+  if (!Array.isArray(burstsSrc) || !burstsSrc.length || burstsSrc.length > 8) throw new PresetError(`${path}.bursts`, "expected 1 to 8 bursts");
+  const bursts = burstsSrc.map((v, i) => {
+    const bp = `${path}.bursts[${i}]`;
+    const bo = r.obj(v, bp);
+    r.keys(bo, bp, ["count", "when", "x", "y", "vx", "vy", "size"]);
+    return {
+      count: Math.round(r.num(bo.count, `${bp}.count`, 1, 0, 64)),
+      when: bo.when === undefined ? null : r.expr(bo.when, `${bp}.when`, BURST),
+      x: r.expr(bo.x, `${bp}.x`, BURST, "px"),
+      y: r.expr(bo.y, `${bp}.y`, BURST, 0),
+      vx: r.expr(bo.vx, `${bp}.vx`, BURST, 0),
+      vy: r.expr(bo.vy, `${bp}.vy`, BURST, 0),
+      size: r.expr(bo.size, `${bp}.size`, BURST, 2),
+    };
+  });
+  const PART = ["size", "life"];
+  const lifeRate = r.expr(o.life, `${path}.life`, PART, "size > 10 ? 0.35 : 0.8");
+  const alpha = r.expr(o.alpha, `${path}.alpha`, PART, "min(1, life)*(size > 10 ? 0.10 : 0.85)");
+  const radius = r.expr(o.radius, `${path}.radius`, PART, "size*(size > 10 ? 1 : life)");
+  const ps = Array.from({ length: max }, () => ({ x: 0, y: 0, vx: 0, vy: 0, life: 0, size: 2, col: "#ffffff" }));
+  let next = 0;
+  const step = stepper();
+  const dot = Skia.Paint();
+  return {
+    draw(c, f, s, ctx) {
+      const dt = step(f);
+      for (const nt of f.notes) {
+        noteScope(s, f, nt);
+        s.px = ctx.w * Math.min(1, Math.max(0, (nt.pitch - 24) / 60));
+        const col = colorOf(color, s.ins);
+        for (const b of bursts) {
+          if (b.when && !b.when(s)) continue;
+          for (let k = 0; k < b.count; k++) {
+            const p = ps[next];
+            next = (next + 1) % max;
+            p.x = b.x(s); p.y = b.y(s); p.vx = b.vx(s); p.vy = b.vy(s); p.size = b.size(s);
+            p.life = 1;
+            p.col = col;
+          }
+        }
+      }
+      for (const p of ps) {
+        if (p.life <= 0) continue;
+        s.size = p.size;
+        s.life = p.life;
+        p.life -= dt * lifeRate(s);
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += gravity * dt;
+        if (p.life <= 0) continue;
+        s.life = p.life;
+        dot.setColor(Skia.Color(p.col));
+        dot.setAlphaf(Math.min(1, Math.max(0, alpha(s))));
+        c.drawCircle(p.x, p.y, radius(s), dot);
+      }
+    },
+  };
+}
+
+const LAYER_TYPES = ["clear", "fade", "gradient", "stars", "rings", "beams", "feedback", "perChannel", "ribbon", "points", "sparks", "rain"];
+
 function readLayers(r: Reader, v: unknown, path: string, size: VisualSize, depth: number): Layer[] {
   if (!Array.isArray(v) || !v.length) throw new PresetError(path, "expected a list of at least one layer");
   if (v.length > LIMITS.layers) throw new PresetError(path, `at most ${LIMITS.layers} layers`);
@@ -481,7 +803,13 @@ function readLayers(r: Reader, v: unknown, path: string, size: VisualSize, depth
       case "perChannel": return perChannelLayer(r, o, lp);
       case "points": return pointsLayer(r, o, lp);
       case "rain": return rainLayer(r, o, lp, size, depth);
-      default: throw new PresetError(`${lp}.type`, 'expected "clear", "fade", "feedback", "perChannel", "points" or "rain"');
+      case "gradient": return gradientLayer(r, o, lp);
+      case "stars": return starsLayer(r, o, lp);
+      case "rings": return ringsLayer(r, o, lp);
+      case "beams": return beamsLayer(r, o, lp);
+      case "ribbon": return ribbonLayer(r, o, lp);
+      case "sparks": return sparksLayer(r, o, lp);
+      default: throw new PresetError(`${lp}.type`, `expected one of ${LAYER_TYPES.join(", ")}`);
     }
   });
 }

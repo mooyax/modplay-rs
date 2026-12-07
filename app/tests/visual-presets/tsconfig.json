@@ -14,6 +14,7 @@
     "../../src/visuals/bobs.ts",
     "../../src/visuals/copper.ts",
     "../../src/visuals/milk.ts",
-    "../../src/visuals/rain.ts"
+    "../../src/visuals/rain.ts",
+    "../../src/visuals/aurora.ts"
   ]
 }

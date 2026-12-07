@@ -7,7 +7,7 @@ A visual preset is a visual written as **data (JSON)**. Unlike a module written 
 ## Using presets
 
 - **Import:** in the settings, "Visual presets" → "Import a preset" and pick the file, or open the file with Featherplay from the Files app or another app. An imported preset is added after the built-in effects of the Visual view
-- **Built-in presets:** the copper bars, the MilkDrop style, the vector bobs and the pattern rain are presets themselves. Export one from the settings list as the start of your own
+- **Built-in presets:** all the built-in effects of the Visual view are presets themselves. Export one from the settings list as the start of your own
 - **Export / remove:** long-press a preset in the settings list (or tap "⋯"); a built-in one can only be exported
 - **Sharing:** pass the exported file on by mail, GitHub and so on; the app has no place for sharing inside it
 
@@ -37,7 +37,7 @@ A visual preset is a visual written as **data (JSON)**. Unlike a module written 
 }
 ```
 
-The built-in presets are the copper bars, the MilkDrop style, the vector bobs and the pattern rain ([`copper.json`](../src/visuals/presets/copper.json), [`milk.json`](../src/visuals/presets/milk.json), [`bobs.json`](../src/visuals/presets/bobs.json)). A test checks that they draw **exactly the same** as the code versions they replaced (`copper.ts` and so on) (`app/tests/visual-presets/run.js`).
+The built-in presets are all the effects of the Visual view (copper bars, MilkDrop style, vector bobs, pattern rain, aurora) ([`copper.json`](../src/visuals/presets/copper.json), [`milk.json`](../src/visuals/presets/milk.json), [`bobs.json`](../src/visuals/presets/bobs.json)). A test checks that they draw **exactly the same** as the code versions they replaced (`copper.ts` and so on) (`app/tests/visual-presets/run.js`).
 
 ## The file
 
@@ -57,9 +57,10 @@ An unknown field is an error when the preset is loaded (so a misspelling shows).
 A number field takes a number or an expression (a text). An expression is read once, when the preset is loaded, and calculated every frame. It can only calculate: no strings, loops, assignment, or access to anything else.
 
 - Operators: `+ - * / %`, comparisons `< > <= >= == !=` (1 when true), `&& || !`, `condition ? a : b`, brackets
-- Functions: `sin cos tan asin acos atan atan2 sqrt cbrt abs floor ceil round sign exp log pow min max mod fract clamp mix step smoothstep if`
+- Functions: `sin cos tan asin acos atan atan2 sqrt cbrt abs floor ceil round sign exp log pow min max mod fract clamp mix step smoothstep if rand`
   - `mod(a, b)` is a remainder that is never negative (`mod(-1, 4)` is 3)
   - `if(condition, a, b)`, `clamp(x, lo, hi)`, `mix(a, b, t)`, `step(edge, x)`, `smoothstep(e0, e1, x)`
+  - `rand()`: a random number 0..1 (a new one each time)
 - Constants: `pi`, `tau` (2π)
 - Dividing by 0 gives 0, and so does a result that is not a number (such as `sqrt(-1)`)
 
@@ -199,6 +200,68 @@ Splits the view into columns that belong to the channels and drops glyphs down t
 | `hotOver` | while `hot` is above this, the lit colours are used (default 0.3) |
 | `trail`, `head` | the usual trail and head colours (default `#22d36b`, `#c8ffd8`) |
 | `hotTrail`, `hotHead` | trail and head while lit (default `"instrument"`, `#ffffff`) |
+
+### `gradient`: fill the view with a vertical gradient
+
+| Field | Contents |
+|---|---|
+| `colors` | the colours, top to bottom (2 to 8) |
+| `stops` | where each colour is, 0..1 (evenly if left out) |
+
+### `stars`: twinkling stars
+
+Placed at random once.
+
+| Field | Contents |
+|---|---|
+| `count` | how many (up to 1000, default 110) |
+| `top` | how far down they go (part of the view from the top, default 0.85) |
+| `radius` | `[smallest, largest]` radius in points (default `[0.6, 1.9]`) |
+| `alpha` | brightness (per star; `p` = the star's phase 0..2π, `size` = its radius; default `0.18 + 0.5*abs(sin(p + time*(0.6 + energy*2)))`) |
+| `color` | colour (default `#cfe4ff`) |
+
+### `rings`: a ring from the centre at each new song position
+
+| Field | Contents |
+|---|---|
+| `max` | how many at once (default 5) |
+| `speed` | growth per second, part of the view's long side (default 0.55) |
+| `fade` | brightness lost per second (default 0.9) |
+| `alpha`, `width`, `color` | starting strength (default 0.35), line width (default 2), colour (default white) |
+
+### `beams`: a line of light down the view for each note
+
+| Field | Contents |
+|---|---|
+| `x` | where across, 0..1 (expression of the note: `pitch`, `ins`, `ch`; default `clamp((pitch - 24) / 60, 0, 1)`, the pitch) |
+| `width`, `alpha`, `color` | width (default 2), strength (expression, default 0.1), colour (default `"instrument"`) |
+
+### `ribbon`: a wavy band per channel (aurora curtains)
+
+The height of each point of the band is an expression; the band is drawn more than once (glow, body, edge), with thin rays hanging under it. Back channels are drawn first.
+
+| Field | Contents |
+|---|---|
+| `flow` | how much `flow` grows per second (expression, default `0.25 + energy*1.6`), for the band's drift |
+| `base`, `amp`, `sway` | per channel: height, wave size, phase (expressions; `i` = its place, `n` = how many, `ch`, `vu`, `flash`, `ins`, `flow`) |
+| `y` | the height of each point (expression; the names above and `base`, `amp`, `sway`, `u` = 0..1 from the left, `scope` = the waveform there, -1..1) |
+| `segments` | how many points (expression of `n`; default `n > 16 ? 24 : 48`) |
+| `strokes` | the passes (up to 6), each with `width` and `alpha` (channel expressions) |
+| `rays` | the hanging rays: `when` (expression of `n`, default `n <= 16`), `every` (every how many points, default 4), `width` (default 1.5), `alpha`, `length` (point expression); `false` for none |
+| `flash` | `{ "perSecond": 0.02 }`: what `flash` is multiplied by per second |
+| `color` | colour (default `"instrument"`) |
+
+### `sparks`: particles let loose by notes
+
+For each note, particles start as each of the `bursts` says; they fall with gravity and fade with their life.
+
+| Field | Contents |
+|---|---|
+| `bursts` | up to 8, each with `count`, `when` (expression: whether), `x`, `y` (start), `vx`, `vy` (movement per second), `size`. Note expressions: `pitch`, `ins`, `ch`, `px` = the pitch's position across in points, and `rand()` |
+| `max` | how many at once (default 240) |
+| `gravity` | added to `vy` per second (default 14) |
+| `life`, `alpha`, `radius` | particle expressions (`size`, `life` = 1 → 0): life lost per second, strength, radius |
+| `color` | colour (default `"instrument"`) |
 
 ## Limits
 

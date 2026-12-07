@@ -2,6 +2,8 @@
 
 English | [日本語](visual-modules.ja.md)
 
+> **Note (December 2026):** the built-in effects are now [visual presets](visual-presets.md) — JSON files the app reads, which users can also import, export and share. A new effect is best written as a preset. A visual module (code) is still how a new kind of *layer* is made for presets: the layers in `preset/preset.ts` follow the same rules as below.
+
 The player's **Visual** view shows an effect that moves with the song: copper bars, MilkDrop style, vector bobs and pattern rain. Each effect is a *visual module*: a small TypeScript object that only draws. The app reads the song from the player every frame and hands the module what it needs.
 
 The code is in [`app/src/visuals/`](../src/visuals/):

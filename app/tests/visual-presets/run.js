@@ -89,10 +89,11 @@ const cases = [
   ["bobs", require(out("visuals/bobs.js")).bobs, "bobs.json"],
   ["milk", require(out("visuals/milk.js")).milk, "milk.json"],
   ["rain", require(out("visuals/rain.js")).rain, "rain.json"],
+  ["aurora", require(out("visuals/aurora.js")).aurora, "aurora.json"],
 ];
 for (const [name, ts, file] of cases) {
   const js = loadPreset(P(file));
-  for (const chans of [[0, 1, 2, 3], [0, 2, 3, 5, 6, 7, 9, 11, 12, 13]]) {
+  for (const chans of [[0, 1, 2, 3], [0, 2, 3, 5, 6, 7, 9, 11, 12, 13], Array.from({ length: 20 }, (_, i) => i * 2)]) {
     for (const size of [{ w: 390, h: 600, scale: 3 }, { w: 844, h: 390, scale: 3 }]) {
       const fr = frames(240, chans);
       const a = record(ts, size, fr), b = record(js, size, fr);
@@ -118,4 +119,14 @@ const c = fake.Canvas([], "x");
 const t0 = process.hrtime.bigint();
 fr.forEach((f) => st.draw(c, f));
 console.log("bobs.json 600 frames:", Number(process.hrtime.bigint() - t0) / 1e6 / 600, "ms per frame (node, with fake drawing)");
+for (const [name, ts, file] of cases.filter((c) => c[0] === "aurora" || c[0] === "bobs")) {
+  for (const [label, mod] of [["code", ts], ["preset", loadPreset(P(file))]]) {
+    fake.setSurfaceLog([]);
+    const st2 = mod.create({ w: 390, h: 600, scale: 3 });
+    const c2 = fake.Canvas([], "x");
+    const t1 = process.hrtime.bigint();
+    fr.forEach((f) => st2.draw(c2, f));
+    console.log(`${name} ${label}: ${(Number(process.hrtime.bigint() - t1) / 1e6 / fr.length).toFixed(3)} ms per frame (64 channels)`);
+  }
+}
 console.log("all ok");
