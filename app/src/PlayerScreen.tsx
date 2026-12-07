@@ -9,7 +9,7 @@
 //   overview a coloured mark per note (colour = instrument), every channel at once
 // Channels the song never plays are left out (setting). Tapping a channel opens a sheet:
 // mute, solo, show it here.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, AppState, Modal, Platform, PanResponder, Pressable, ScrollView, Text, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import Svg, { Line, Polyline } from "react-native-svg";
 import * as Modplay from "../modules/modplay/src";
@@ -137,6 +137,8 @@ export default function PlayerScreen(p: Props) {
   const [patH, setPatH] = useState(400);
   // the height the Visual view has on the screen (measured), shared out by hand below
   const [visH, setVisH] = useState(0);
+  // the height the pattern has when it is full screen (measured there)
+  const [fullH, setFullH] = useState(600);
   const [winStart, setWinStart] = useState(0);
   // the instrument last heard on each channel (for the overview's colours and the sheet)
   const lastIns = useRef<number[]>([]);
@@ -157,7 +159,8 @@ export default function PlayerScreen(p: Props) {
   const scopeRow = view === "detail";
   // more channels than fit: the frame on the strip shows which, and moves
   const movable = view !== "overview" && cols < chans.length;
-  const nRows = Math.max(5, Math.floor((patH - 28 - (scopeRow ? 34 : 0)) / (view === "overview" ? 12 : LINE)));
+  const fullPat = full && view !== "visual";
+  const nRows = Math.max(5, Math.floor(((fullPat ? fullH : patH) - 28 - (scopeRow ? 34 : 0)) / (view === "overview" ? 12 : LINE)));
   const shownRef = useRef(shown);
   shownRef.current = shown;
 
@@ -345,7 +348,7 @@ export default function PlayerScreen(p: Props) {
       <View style={{ flexDirection: "row", paddingHorizontal: 6, paddingBottom: 4 }}>
         <Text style={{ width: 26 }} />
         {shown.map((ch) => (
-          <Pressable key={ch} onPress={() => setSheet(ch)} style={{ width: colW }}>
+          <Pressable key={ch} onPress={() => (full ? showControls() : setSheet(ch))} style={{ width: colW }}>
             <Text style={{ color: muted[ch] ? theme.faint : theme.dim, fontSize: 10, fontFamily: MONO, textAlign: view === "detail" ? "left" : "center" }}>
               {view === "detail" ? `CH${ch + 1}` : ch + 1}
             </Text>
@@ -444,35 +447,60 @@ export default function PlayerScreen(p: Props) {
       {visualChoices}
     </View>
   );
+  // the controls over a full-screen view: play / pause, next, the title, and a way back; under
+  // them a line of choices (the effects, or the views)
+  const fullControls = (choices: ReactNode, back: ReactNode) =>
+    controls && (
+      <Animated.View
+        // touching the controls keeps them up a while longer
+        onTouchStart={showControls}
+        style={{ opacity: ctrlFade, position: "absolute", left: 0, right: 0, bottom: 0, paddingBottom: landscape ? 8 : 30, paddingHorizontal: landscape ? 36 : 8, backgroundColor: "rgba(0,0,0,0.45)" }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 8, paddingTop: 8 }}>
+          {p.paused ? <IconButton name="play" label={t("play")} onPress={p.onPlay} size={44} primary /> : <IconButton name="pause" label={t("pause")} onPress={p.onPause} size={44} primary />}
+          <IconButton name="next" label={t("next")} onPress={p.onNext} size={40} />
+          <Text numberOfLines={1} style={{ flex: 1, color: "#fff", fontSize: 14, fontWeight: "700" }}>{info.title.trim() || p.song.file}</Text>
+          {back}
+        </View>
+        {choices}
+      </Animated.View>
+    );
+  const closeChip = <Chip label={t("close")} on={false} onPress={() => setFull(false)} />;
   // full screen: the effect alone; a tap shows / hides the controls over it
   const fullVisual = (
     <View style={{ flex: 1, backgroundColor: "#000" }}>
       <Pressable style={{ flex: 1 }} onPress={() => (controls ? hideControls() : showControls())}>
         <VisualView module={visualModule} info={info} channels={chans} />
       </Pressable>
-      {controls && (
-        <Animated.View
-          // touching the controls keeps them up a while longer
-          onTouchStart={showControls}
-          style={{ opacity: ctrlFade, position: "absolute", left: 0, right: 0, bottom: 0, paddingBottom: landscape ? 8 : 30, paddingHorizontal: landscape ? 36 : 8, backgroundColor: "rgba(0,0,0,0.45)" }}
-        >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 8, paddingTop: 8 }}>
-            {p.paused ? <IconButton name="play" label={t("play")} onPress={p.onPlay} size={44} primary /> : <IconButton name="pause" label={t("pause")} onPress={p.onPause} size={44} primary />}
-            <IconButton name="next" label={t("next")} onPress={p.onNext} size={40} />
-            <Text numberOfLines={1} style={{ flex: 1, color: "#fff", fontSize: 14, fontWeight: "700" }}>{info.title.trim() || p.song.file}</Text>
-            {landscape ? (
-              <Chip label={t("detail")} on={false} onPress={() => setView("detail")} />
-            ) : (
-              <Chip label={t("close")} on={false} onPress={() => setFull(false)} />
-            )}
-          </View>
-          {visualChoices}
-        </Animated.View>
-      )}
+      {/* (on its side the Visual view is always full screen: its way back is the Detail view) */}
+      {fullControls(visualChoices, landscape && !full ? <Chip label={t("detail")} on={false} onPress={() => setView("detail")} /> : closeChip)}
+    </View>
+  );
+  // full screen: the pattern (Detail, Notes or Overview) alone, the same way; a sideways drag
+  // still moves the channels, and the views can be switched from the controls
+  const viewChoices = (
+    <View style={{ flexDirection: "row", gap: 6, padding: 8 }}>
+      <Chip label={t("detail")} on={view === "detail"} onPress={() => setView("detail")} />
+      <Chip label={t("notes")} on={view === "notes"} onPress={() => setView("notes")} />
+      {chans.length > 4 && <Chip label={t("overview")} on={view === "overview"} onPress={() => setView("overview")} />}
+      <Chip label={t("visual")} on={false} onPress={() => setView("visual")} />
+    </View>
+  );
+  const fullTop = landscape ? 8 : 54;
+  const fullPattern = (
+    <View
+      {...patPan.panHandlers}
+      onLayout={(e: LayoutChangeEvent) => setFullH(e.nativeEvent.layout.height - fullTop)}
+      style={{ flex: 1, backgroundColor: theme.patBg, paddingTop: fullTop, paddingHorizontal: landscape ? 36 : 6 }}
+    >
+      <Pressable style={{ flex: 1 }} onPress={() => (controls ? hideControls() : showControls())}>
+        {view === "overview" ? overview : textView}
+      </Pressable>
+      {fullControls(viewChoices, closeChip)}
     </View>
   );
   // full screen opens with the controls up, then they fade
-  const fullOn = view === "visual" && (full || landscape);
+  const fullOn = full || (view === "visual" && landscape);
   useEffect(() => {
     if (fullOn) showControls();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -485,7 +513,10 @@ export default function PlayerScreen(p: Props) {
       onLayout={(e) => setPatH(e.nativeEvent.layout.height)}
       style={{ flex: 1, minHeight: 0, marginHorizontal: landscape ? 0 : 12, borderRadius: theme.radius, backgroundColor: theme.patBg, ...frame(theme, "recessed"), paddingVertical: 6, overflow: "hidden" }}
     >
-      {view === "overview" ? overview : textView}
+      {/* a tap opens it full screen (a tap on a channel's name opens the channel instead) */}
+      <Pressable style={{ flex: 1 }} onPress={() => setFull(true)} accessibilityLabel={t("fullScreen")}>
+        {!full && (view === "overview" ? overview : textView)}
+      </Pressable>
     </View>
   );
 
@@ -638,8 +669,9 @@ export default function PlayerScreen(p: Props) {
     </Modal>
   );
 
-  // on its side, the Visual view takes the whole screen
+  // on its side, the Visual view takes the whole screen, and so does a pattern opened full screen
   if (landscape && view === "visual") return fullVisual;
+  if (landscape && full) return fullPattern;
 
   if (landscape) {
     return (
@@ -675,8 +707,8 @@ export default function PlayerScreen(p: Props) {
       {transport}
       {sheetView}
       {infoView}
-      <Modal visible={full && view === "visual"} animationType="fade" supportedOrientations={["portrait", "landscape"]} statusBarTranslucent onRequestClose={() => setFull(false)}>
-        {full && fullVisual}
+      <Modal visible={full} animationType="fade" supportedOrientations={["portrait", "landscape"]} statusBarTranslucent onRequestClose={() => setFull(false)}>
+        {full && (view === "visual" ? fullVisual : fullPattern)}
       </Modal>
     </View>
   );
