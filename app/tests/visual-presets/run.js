@@ -52,10 +52,51 @@ const bad = (j, msg) => assert.throws(() => loadPreset(j), (e) => e instanceof P
 bad({}, "featherplayVisual");
 bad({ featherplayVisual: 1, name: "x", layers: [{ type: "laser" }] }, "layers[0].type");
 bad({ featherplayVisual: 1, name: "x", layers: [{ type: "fade", alpha: "vu +" }] }, "layers[0].alpha");
-bad({ featherplayVisual: 1, name: "x", layers: [{ type: "fade", alpha: 1, blend: 2 }] }, 'unknown field "blend"');
+bad({ featherplayVisual: 1, name: "x", layers: [{ type: "fade", alpha: 1, glow: 2 }] }, 'unknown field "glow"');
 bad({ featherplayVisual: 1, name: "x", layers: [{ type: "points", shapes: [{ x: "q" }] }] }, 'layers[0].shapes[0].x: unknown name "q"');
 bad({ featherplayVisual: 1, name: "x", layers: [{ type: "feedback", layers: [{ type: "feedback", layers: [{ type: "clear" }] }] }] }, "cannot be inside");
 bad({ featherplayVisual: 1, name: "x", vars: { time: {} }, layers: [{ type: "clear" }] }, "already taken");
+
+// ---- music values, groups and blend
+{
+  const probe = loadPreset({
+    featherplayVisual: 1, name: "probe",
+    audio: { bassBelow: 36, trebleFrom: 60 },
+    groups: { drums: { instruments: [3] }, lead: { channels: [2] } },
+    vars: { seen: { set: "bass*1000000 + mid*10000 + treble*100 + drumsHit*10 + leadMax" } },
+    layers: [{ type: "fade", alpha: "seen", blend: "additive" }],
+  });
+  const log = [];
+  fake.setSurfaceLog(log);
+  const st = probe.create({ w: 100, h: 100, scale: 1 });
+  const c = fake.Canvas(log, "screen");
+  const base = { time: 0, scopes: [], rows: [], energy: 0, channels: [0, 1, 2], order: 0, row: 0, title: "" };
+  // ch0 low (bass, vu .5), ch1 middle (mid, vu .25, the "lead" channel 2), ch2 high (treble, vu .125, instrument 3 = drums)
+  st.draw(c, { ...base, notes: [{ ch: 0, ins: 1, pitch: 24 }, { ch: 1, ins: 2, pitch: 48 }, { ch: 2, ins: 3, pitch: 72 }], vu: [0.5, 0.25, 0.125], instrument: [1, 2, 3] });
+  const fadeCall = log.find((l) => l[1] === "drawRect");
+  assert.ok(log.some((l) => l[1] === "saveLayer" && l[2].blend === 12), "additive blend layer");
+  // the fade's alpha is clamped to 1, so check the values through a second preset with each alone
+  const one = (expr) => {
+    const p = loadPreset({ featherplayVisual: 1, name: "x", groups: { drums: { instruments: [3] }, lead: { channels: [2] } }, layers: [{ type: "fade", alpha: expr }] });
+    const l2 = []; fake.setSurfaceLog(l2);
+    const s2 = p.create({ w: 100, h: 100, scale: 1 }); const c2 = fake.Canvas(l2, "s");
+    s2.draw(c2, { ...base, notes: [{ ch: 0, ins: 1, pitch: 24 }, { ch: 1, ins: 2, pitch: 48 }, { ch: 2, ins: 3, pitch: 72 }], vu: [0.5, 0.25, 0.125], instrument: [1, 2, 3] });
+    return l2.find((l) => l[1] === "drawRect")[3].alpha;
+  };
+  assert.strictEqual(one("bass"), 0.5);
+  assert.strictEqual(one("mid"), 0.25);
+  assert.strictEqual(one("treble"), 0.125);
+  assert.strictEqual(one("bassAvg*3"), 0.5);
+  assert.strictEqual(one("peak"), 0.5);
+  assert.strictEqual(one("drumsHit"), 1);
+  assert.strictEqual(one("drums"), 0.125);
+  assert.strictEqual(one("leadMax"), 0.25);
+  assert.ok(one("bassAtt") > 0 && one("bassAtt") < 0.5, "smoothed");
+  assert.ok(Math.abs(one("rms") - Math.sqrt((0.25 + 0.0625 + 0.015625) / 3)) < 1e-6);
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "fade", alpha: 1, blend: "glow" }] }, "layers[0].blend");
+  bad({ featherplayVisual: 1, name: "x", groups: { bass: { channels: [1] } }, layers: [{ type: "clear" }] }, "already taken");
+  console.log("ok music values, groups, blend");
+}
 
 // ---- the JSON versions draw exactly what the code versions draw
 function frames(n, chans) {

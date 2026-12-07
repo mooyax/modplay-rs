@@ -7,7 +7,7 @@ function Paint() {
   return {
     _st: st,
     setColor(c) { st.color = c; }, setAlphaf(a) { st.alpha = a; }, setShader(s) { st.shader = s; },
-    setStyle(s) { st.style = s; }, setStrokeWidth(w) { st.width = w; }, setAntiAlias(a) { st.aa = a; },
+    setStyle(s) { st.style = s; }, setBlendMode(b) { st.blend = b; }, setStrokeWidth(w) { st.width = w; }, setAntiAlias(a) { st.aa = a; },
   };
 }
 function Canvas(log, tag) {
@@ -20,6 +20,7 @@ function Canvas(log, tag) {
     drawPath: (path, p) => L("drawPath", path.ops, p),
     drawCircle: (x, y, r, p) => L("drawCircle", x, y, r, p),
     drawText: (t, x, y, p, font) => L("drawText", t, x, y, p, font && font.size),
+    saveLayer: (p) => L("saveLayer", p),
     save: () => L("save"), restore: () => L("restore"),
     translate: (x, y) => L("translate", x, y), rotate: (a, x, y) => L("rotate", a, x, y), scale: (x, y) => L("scale", x, y),
   };
@@ -52,4 +53,4 @@ const Skia = {
   FontMgr: { System: () => ({ matchFamilyStyle: (fam) => ({ fam }) }) },
   Font: (tf, size) => ({ size, getGlyphIDs: () => [tf && tf.fam === "Hiragino Sans" ? 7 : 0] }),
 };
-module.exports = { Skia, TileMode: { Clamp: 0 }, PaintStyle: { Fill: 0, Stroke: 1 }, Canvas, setSurfaceLog: (l) => (surfaceLog = l) };
+module.exports = { Skia, BlendMode: { SrcOver: 3, Plus: 12, Screen: 14, Darken: 16, Lighten: 17, Difference: 22, Multiply: 24 }, TileMode: { Clamp: 0 }, PaintStyle: { Fill: 0, Stroke: 1 }, Canvas, setSurfaceLog: (l) => (surfaceLog = l) };

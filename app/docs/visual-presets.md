@@ -47,6 +47,8 @@ The built-in presets are all the effects of the Visual view (copper bars, MilkDr
 | `id` | optional; a-z, digits, `.` `_` `-` (up to 64) |
 | `name` | a text, or `{ "ja": …, "en": … }` |
 | `author`, `license` | optional, for sharing |
+| `audio` | optional; the music values' band borders and smoothing (below) |
+| `groups` | optional; groups of instruments or channels (below) |
 | `vars` | optional; variables kept from frame to frame (below) |
 | `layers` | the layers, drawn in order (up to 16) |
 
@@ -89,6 +91,51 @@ A number field takes a number or an expression (a text). An expression is read o
 | `ins` | the instrument heard last |
 | `pitch` | the last note's pitch in semitones (C-0 is 0) |
 
+### Music values (MilkDrop's names, worked out from the score)
+
+The names MilkDrop uses (`bass`, `mid`, `treble` and so on) are there too, **worked out from the tracker data rather than from the sound**. Each channel counts as bass, mid or treble by the pitch of its last note, and its level (`vu`) goes to that band. Expressions can be written the MilkDrop way, but the values come from the score (so it is known exactly which instrument plays the bass).
+
+| Name | Contents |
+|---|---|
+| `bass`, `mid`, `treble` | the band's channels' levels added up |
+| `bassAvg`, `midAvg`, `trebleAvg` | that total divided by the number of channels (does not grow with many channels) |
+| `bassMax`, `midMax`, `trebleMax` | the band's loudest channel |
+| `bassAtt`, `midAtt`, `trebleAtt` | the total, smoothed (follows slowly) |
+| `rms` | the root mean square of all channels' levels |
+| `peak` | the loudest channel |
+
+The bands' borders and the smoothing are set with `"audio"` (pitch in semitones with C-0 as 0: C-3 is 36, C-5 is 60):
+
+```json
+"audio": { "bassBelow": 36, "trebleFrom": 60, "smoothing": 0.85 }
+```
+
+| Field | Contents |
+|---|---|
+| `bassBelow` | notes below this are bass (default 36 = C-3) |
+| `trebleFrom` | notes from this up are treble (default 60 = C-5); mid is between |
+| `smoothing` | how smooth `...Att` is, 0..0.999 (higher = slower, default 0.85) |
+
+### Groups of instruments or channels (`groups`)
+
+A group of instrument numbers or channel numbers (both as shown in the app, from 1) gives values of its own. What an instrument number means differs from song to song, so groups are by number, not by kind ("drums").
+
+```json
+"groups": {
+  "drums": { "instruments": [1, 2, 3] },
+  "lead": { "channels": [4] }
+}
+```
+
+| Name | Contents |
+|---|---|
+| `drums` | the levels of the group's channels added up (channels whose instrument now is in the group) |
+| `drumsMax` | the loudest of them |
+| `drumsHit` | how many of the group's notes started in this frame |
+| `drumsAtt` | the total, smoothed |
+
+With both `instruments` and `channels`, only what fits both counts. Up to 8 groups.
+
 ## Variables (`vars`)
 
 ```json
@@ -105,6 +152,8 @@ A number field takes a number or an expression (a text). An expression is read o
 Variables are calculated at the start of each frame, in the order written; up to 32.
 
 ## Layers
+
+Any layer can have a `"blend"`, how it is laid over what is under it: `"normal"` (default), `"additive"` (added up: for light on light), `"screen"`, `"multiply"`, `"lighten"`, `"darken"`, `"difference"`.
 
 ### `clear`: fill the view
 

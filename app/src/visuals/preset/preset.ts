@@ -3,7 +3,7 @@
 // the time, the overall level, each channel's level and notes, the song position. The heavy
 // work (feedback, sprites, 3-D points) is done by the layers here, so a preset only
 // describes, and loading one can never run code. See docs/visual-presets.md for the format.
-import { PaintStyle, Skia, TileMode, type SkCanvas, type SkImage } from "@shopify/react-native-skia";
+import { BlendMode, PaintStyle, Skia, TileMode, type SkCanvas, type SkImage } from "@shopify/react-native-skia";
 import { HEX, KANA, pickFont } from "../glyphs";
 import { insColor, type VisualFrame, type VisualModule, type VisualSize, type VisualState } from "../types";
 import { compile, ExprError, type Fn, type Scope } from "./expr";
@@ -18,6 +18,14 @@ const LIMITS = { layers: 16, vars: 32, shapes: 16, lets: 16, points: 512 };
 
 /** names every expression may use */
 const GLOBAL = ["time", "dt", "energy", "channels", "order", "row", "notes", "lowNote", "w", "h"];
+/**
+ * The music, MilkDrop-style names for expressions, worked out from the tracker data (not from the
+ * sound): each channel counts as bass, mid or treble by the pitch of its last note, and its level
+ * (vu) goes to that band. bass / mid / treble: the band's total; ...Avg: divided by the number
+ * of channels; ...Max: its loudest channel; ...Att: the total, smoothed. rms and peak: over all
+ * channels.
+ */
+const MUSIC = ["bass", "mid", "treble", "bassAvg", "midAvg", "trebleAvg", "bassMax", "midMax", "trebleMax", "bassAtt", "midAtt", "trebleAtt", "rms", "peak"];
 /** added for the expressions of a channel (perChannel layers, and the per-point values of points) */
 const CHANNEL = ["i", "ch", "vu", "flash", "ins", "pitch"];
 
@@ -795,7 +803,36 @@ function readLayers(r: Reader, v: unknown, path: string, size: VisualSize, depth
   if (v.length > LIMITS.layers) throw new PresetError(path, `at most ${LIMITS.layers} layers`);
   return v.map((lv, i) => {
     const lp = `${path}[${i}]`;
-    const o = r.obj(lv, lp);
+    const o0 = r.obj(lv, lp);
+    // "blend": how the layer is laid over what is under it (every layer can have one)
+    const { blend, ...o } = o0;
+    const layer = readLayer(r, o, lp, size, depth);
+    if (blend === undefined || blend === "normal") return layer;
+    if (typeof blend !== "string" || !(blend in BLENDS)) throw new PresetError(`${lp}.blend`, `expected one of ${Object.keys(BLENDS).join(", ")}`);
+    const paint = Skia.Paint();
+    paint.setBlendMode(BLENDS[blend]);
+    return {
+      draw(c, f, s, ctx) {
+        c.saveLayer(paint);
+        layer.draw(c, f, s, ctx);
+        c.restore();
+      },
+    };
+  });
+}
+
+const BLENDS: Record<string, BlendMode> = {
+  normal: BlendMode.SrcOver,
+  additive: BlendMode.Plus,
+  screen: BlendMode.Screen,
+  multiply: BlendMode.Multiply,
+  lighten: BlendMode.Lighten,
+  darken: BlendMode.Darken,
+  difference: BlendMode.Difference,
+};
+
+function readLayer(r: Reader, o: Json, lp: string, size: VisualSize, depth: number): Layer {
+  {
     switch (o.type) {
       case "clear": return clearLayer(r, o, lp);
       case "fade": return fadeLayer(r, o, lp);
@@ -811,7 +848,7 @@ function readLayers(r: Reader, v: unknown, path: string, size: VisualSize, depth
       case "sparks": return sparksLayer(r, o, lp);
       default: throw new PresetError(`${lp}.type`, `expected one of ${LAYER_TYPES.join(", ")}`);
     }
-  });
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -827,7 +864,7 @@ type Var = { name: string; init: number; add?: Fn; set?: Fn };
 export function loadPreset(json: unknown, opts: { builtin?: boolean } = {}): VisualModule {
   const r0 = new Reader([]);
   const o = r0.obj(json, "");
-  r0.keys(o, "", ["featherplayVisual", "id", "name", "author", "license", "vars", "layers"]);
+  r0.keys(o, "", ["featherplayVisual", "id", "name", "author", "license", "audio", "groups", "vars", "layers"]);
   if (o.featherplayVisual !== 1) throw new PresetError("featherplayVisual", "expected 1 (this file is not a Featherplay visual, or is a newer version)");
   let name: { ja: string; en: string };
   if (typeof o.name === "string" && o.name.trim()) name = { ja: o.name, en: o.name };
@@ -838,8 +875,40 @@ export function loadPreset(json: unknown, opts: { builtin?: boolean } = {}): Vis
     name = { ja: no.ja, en: no.en };
   }
   if (o.id !== undefined && (typeof o.id !== "string" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(o.id))) throw new PresetError("id", "letters a-z, digits, . _ - (up to 64)");
+  // the bands' borders and smoothing ("audio"), and groups of instruments / channels ("groups")
+  let bassBelow = 36, trebleFrom = 60, smoothing = 0.85;
+  if (o.audio !== undefined) {
+    const ao = r0.obj(o.audio, "audio");
+    r0.keys(ao, "audio", ["bassBelow", "trebleFrom", "smoothing"]);
+    bassBelow = r0.num(ao.bassBelow, "audio.bassBelow", 36, 0, 120);
+    trebleFrom = r0.num(ao.trebleFrom, "audio.trebleFrom", 60, bassBelow, 120);
+    smoothing = r0.num(ao.smoothing, "audio.smoothing", 0.85, 0, 0.999);
+  }
+  type Group = { name: string; ins: Set<number> | null; chs: Set<number> | null };
+  const groups: Group[] = [];
+  const names = [...GLOBAL, ...MUSIC];
+  if (o.groups !== undefined) {
+    const go = r0.obj(o.groups, "groups");
+    const entries = Object.entries(go);
+    if (entries.length > 8) throw new PresetError("groups", "at most 8 groups");
+    for (const [gn, spec] of entries) {
+      const gp = `groups.${gn}`;
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(gn)) throw new PresetError("groups", `"${gn}" is not a valid name`);
+      for (const nm of [gn, `${gn}Max`, `${gn}Hit`, `${gn}Att`]) if (names.includes(nm) || CHANNEL.includes(nm)) throw new PresetError("groups", `"${nm}" is already taken`);
+      const so = r0.obj(spec, gp);
+      r0.keys(so, gp, ["instruments", "channels"]);
+      const list = (v: unknown, p: string) => {
+        if (v === undefined) return null;
+        if (!Array.isArray(v) || !v.length || v.length > 256 || !v.every((x) => Number.isInteger(x) && x >= 1 && x <= 256)) throw new PresetError(p, "expected a list of numbers 1..256 (as shown in the app)");
+        return new Set(v as number[]);
+      };
+      const g = { name: gn, ins: list(so.instruments, `${gp}.instruments`), chs: list(so.channels, `${gp}.channels`) };
+      if (!g.ins && !g.chs) throw new PresetError(gp, 'expected "instruments", "channels" or both');
+      groups.push(g);
+      names.push(gn, `${gn}Max`, `${gn}Hit`, `${gn}Att`);
+    }
+  }
   const vars: Var[] = [];
-  const names = [...GLOBAL];
   if (o.vars !== undefined) {
     const vo = r0.obj(o.vars, "vars");
     const entries = Object.entries(vo);
@@ -873,6 +942,52 @@ export function loadPreset(json: unknown, opts: { builtin?: boolean } = {}): Vis
       for (const v of vars) s[v.name] = v.init;
       let lastTime = -1;
       const ctx: Ctx = { w: size.w, h: size.h, k: 1 };
+      const lastPitch: number[] = [];
+      const att = { bass: 0, mid: 0, treble: 0 } as Record<string, number>;
+      const gAtt: number[] = groups.map(() => 0);
+      const music = (f: VisualFrame) => {
+        f.notes.forEach((n) => (lastPitch[n.ch] = n.pitch));
+        const sum = { bass: 0, mid: 0, treble: 0 } as Record<string, number>;
+        const max = { bass: 0, mid: 0, treble: 0 } as Record<string, number>;
+        let sq = 0, peak = 0;
+        for (const ch of f.channels) {
+          const v = f.vu[ch] ?? 0;
+          const p = lastPitch[ch];
+          const band = p === undefined ? null : p < bassBelow ? "bass" : p < trebleFrom ? "mid" : "treble";
+          if (band) {
+            sum[band] += v;
+            max[band] = Math.max(max[band], v);
+          }
+          sq += v * v;
+          peak = Math.max(peak, v);
+        }
+        const n = Math.max(1, f.channels.length);
+        const k = 1 - Math.pow(smoothing, s.dt * 60);
+        for (const b of ["bass", "mid", "treble"]) {
+          s[b] = sum[b];
+          s[`${b}Avg`] = sum[b] / n;
+          s[`${b}Max`] = max[b];
+          att[b] += (sum[b] - att[b]) * k;
+          s[`${b}Att`] = att[b];
+        }
+        s.rms = Math.sqrt(sq / n);
+        s.peak = peak;
+        groups.forEach((g, gi) => {
+          let total = 0, gmax = 0, hit = 0;
+          const inGroup = (ch: number) => (!g.chs || g.chs.has(ch + 1)) && (!g.ins || g.ins.has(f.instrument[ch] ?? 0));
+          for (const ch of f.channels) if (inGroup(ch)) {
+            const v = f.vu[ch] ?? 0;
+            total += v;
+            gmax = Math.max(gmax, v);
+          }
+          for (const nt of f.notes) if ((!g.chs || g.chs.has(nt.ch + 1)) && (!g.ins || g.ins.has(nt.ins || (f.instrument[nt.ch] ?? 0)))) hit++;
+          gAtt[gi] += (total - gAtt[gi]) * k;
+          s[g.name] = total;
+          s[`${g.name}Max`] = gmax;
+          s[`${g.name}Hit`] = hit;
+          s[`${g.name}Att`] = gAtt[gi];
+        });
+      };
       return {
         draw(c, f) {
           s.time = f.time;
@@ -886,6 +1001,7 @@ export function loadPreset(json: unknown, opts: { builtin?: boolean } = {}): Vis
           s.lowNote = f.notes.some((n) => n.pitch < 40) ? 1 : 0;
           s.w = size.w;
           s.h = size.h;
+          music(f);
           for (const v of vars) s[v.name] = v.set ? v.set(s) : s[v.name] + (v.add ? v.add(s) : 0);
           for (const l of layers) l.draw(c, f, s, ctx);
         },
