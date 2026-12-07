@@ -150,16 +150,8 @@ pub struct Pt2Player {
 impl Pt2Player {
     pub fn load(data: &[u8], output_rate: u32, stereo_separation: u8) -> Result<Self, String> {
         let song = Module::load(data, DEFAULT_MAX_SAMPLE_LENGTH).map_err(|e| e.to_string())?;
-        let cfg = EngineConfig {
-            output_rate,
-            stereo_separation,
-            ..EngineConfig::default()
-        };
-        Ok(Pt2Player {
-            engine: Engine::new(song, cfg),
-            file_size: data.len(),
-            buf: Vec::new(),
-        })
+        let cfg = EngineConfig { output_rate, stereo_separation, ..EngineConfig::default() };
+        Ok(Pt2Player { engine: Engine::new(song, cfg), file_size: data.len(), buf: Vec::new() })
     }
 }
 
@@ -185,9 +177,7 @@ fn period_to_note(period: u16) -> usize {
     1
 }
 
-const PT_NOTE_NAMES: [[u8; 2]; 12] = [
-    *b"C-", *b"C#", *b"D-", *b"D#", *b"E-", *b"F-", *b"F#", *b"G-", *b"G#", *b"A-", *b"A#", *b"B-",
-];
+const PT_NOTE_NAMES: [[u8; 2]; 12] = [*b"C-", *b"C#", *b"D-", *b"D#", *b"E-", *b"F-", *b"F#", *b"G-", *b"G#", *b"A-", *b"A#", *b"B-"];
 
 impl Player for Pt2Player {
     fn is_protracker(&self) -> bool {
@@ -262,8 +252,7 @@ impl Player for Pt2Player {
     }
 
     fn play_from(&mut self, order: i32) {
-        self.engine
-            .play_from(order.clamp(0, i16::MAX as i32) as i16);
+        self.engine.play_from(order.clamp(0, i16::MAX as i32) as i16);
     }
 
     fn stop(&mut self) {
@@ -316,20 +305,8 @@ impl Player for Pt2Player {
                 put(&mut c, 0, &[name[0], name[1], b'1' + (k / 12) as u8]);
             }
         }
-        put(
-            &mut c,
-            3,
-            &[HEX[(n.sample >> 4) as usize], HEX[(n.sample & 15) as usize]],
-        );
-        put(
-            &mut c,
-            5,
-            &[
-                HEX[(n.command & 15) as usize],
-                HEX[(n.param >> 4) as usize],
-                HEX[(n.param & 15) as usize],
-            ],
-        );
+        put(&mut c, 3, &[HEX[(n.sample >> 4) as usize], HEX[(n.sample & 15) as usize]]);
+        put(&mut c, 5, &[HEX[(n.command & 15) as usize], HEX[(n.param >> 4) as usize], HEX[(n.param & 15) as usize]]);
         c
     }
 
@@ -342,27 +319,10 @@ impl Player for Pt2Player {
         let s = self.engine.song.samples.get(usize::try_from(index).ok()?)?;
         let off = s.offset.max(0) as usize;
         let len = (s.length.max(0) as usize).min(WAVE_MAX);
-        let data = self
-            .engine
-            .song
-            .sample_data
-            .get(off..off + len)?
-            .iter()
-            .map(|&x| x as f32 / 128.0)
-            .collect();
-        let looped = (s.loop_length > 2).then(|| {
-            (
-                s.loop_start as usize,
-                (s.loop_start + s.loop_length) as usize,
-            )
-        });
+        let data = self.engine.song.sample_data.get(off..off + len)?.iter().map(|&x| x as f32 / 128.0).collect();
+        let looped = (s.loop_length > 2).then(|| (s.loop_start as usize, (s.loop_start + s.loop_length) as usize));
         // PAL Paula: C-1 (period 856) plays 3546895 / 856 bytes per second
-        Some(Wave {
-            data,
-            looped,
-            ref_pitch: 12.0,
-            ref_rate: 3546895.0 / 856.0,
-        })
+        Some(Wave { data, looped, ref_pitch: 12.0, ref_rate: 3546895.0 / 856.0 })
     }
     fn scope(&self, ch: usize) -> Option<ScopeData> {
         if ch >= PAULA_VOICES {
@@ -380,18 +340,13 @@ impl Player for Pt2Player {
                 left = loop_len.max(1);
             }
         }
-        Some(ScopeData {
-            samples: out,
-            volume: vol.min(64),
-        })
+        Some(ScopeData { samples: out, volume: vol.min(64) })
     }
 }
 
 /// IT-style note text: 1..120 notes, 253 fade, 254 cut, 255 off
 pub(crate) fn note_text(n: u8) -> [u8; 3] {
-    const NAMES: [&[u8; 2]; 12] = [
-        b"C-", b"C#", b"D-", b"D#", b"E-", b"F-", b"F#", b"G-", b"G#", b"A-", b"A#", b"B-",
-    ];
+    const NAMES: [&[u8; 2]; 12] = [b"C-", b"C#", b"D-", b"D#", b"E-", b"F-", b"F#", b"G-", b"G#", b"A-", b"A#", b"B-"];
     match n {
         0 => [DOT; 3],
         1..=120 => {
@@ -419,11 +374,7 @@ pub struct ItEnginePlayer {
 impl ItEnginePlayer {
     pub fn load(data: &[u8], output_rate: u32) -> Result<Self, String> {
         let m = crate::it::ItModule::load_any(data).map_err(|e| e.to_string())?;
-        Ok(ItEnginePlayer {
-            p: crate::it::ItPlayer::new(m, output_rate),
-            file_size: data.len(),
-            buf: Vec::new(),
-        })
+        Ok(ItEnginePlayer { p: crate::it::ItPlayer::new(m, output_rate), file_size: data.len(), buf: Vec::new() })
     }
     fn pattern(&self, pattern: i32) -> Option<&crate::it::format::Pattern> {
         if pattern < 0 {
@@ -462,42 +413,16 @@ impl Player for ItEnginePlayer {
     }
     fn num_samples(&self) -> i32 {
         let m = &self.p.m;
-        (if m.instrument_mode {
-            m.instruments.len()
-        } else {
-            m.samples.len()
-        })
-        .max(1) as i32
+        (if m.instrument_mode { m.instruments.len() } else { m.samples.len() }).max(1) as i32
     }
     fn sample_info(&self, index: i32) -> SampleInfo {
         let m = &self.p.m;
         let i = index.max(0) as usize;
         if m.instrument_mode {
-            SampleInfo {
-                name: m
-                    .instruments
-                    .get(i)
-                    .map(|x| x.name.clone())
-                    .unwrap_or_default(),
-                ..Default::default()
-            }
+            SampleInfo { name: m.instruments.get(i).map(|x| x.name.clone()).unwrap_or_default(), ..Default::default() }
         } else if let Some(s) = m.samples.get(i) {
-            let (ls, ll) = if s.looped {
-                (
-                    Some(s.loop_start as u32),
-                    Some((s.loop_end - s.loop_start) as u32),
-                )
-            } else {
-                (None, None)
-            };
-            SampleInfo {
-                name: s.name.clone(),
-                volume: Some(s.volume),
-                finetune: None,
-                length: Some(s.length as u32),
-                loop_start: ls,
-                loop_length: ll,
-            }
+            let (ls, ll) = if s.looped { (Some(s.loop_start as u32), Some((s.loop_end - s.loop_start) as u32)) } else { (None, None) };
+            SampleInfo { name: s.name.clone(), volume: Some(s.volume), finetune: None, length: Some(s.length as u32), loop_start: ls, loop_length: ll }
         } else {
             SampleInfo::default()
         }
@@ -599,21 +524,9 @@ impl Player for ItEnginePlayer {
                 if x.cmd == 0 && x.param == 0 {
                     put(&mut c, 5, &[DOT; 3]);
                 } else {
-                    let letter = if (1..=26).contains(&x.cmd) {
-                        b'A' + x.cmd - 1
-                    } else {
-                        b'?'
-                    };
+                    let letter = if (1..=26).contains(&x.cmd) { b'A' + x.cmd - 1 } else { b'?' };
                     let letter = if x.cmd == 0 { DOT } else { letter };
-                    put(
-                        &mut c,
-                        5,
-                        &[
-                            letter,
-                            HEX[(x.param >> 4) as usize],
-                            HEX[(x.param & 15) as usize],
-                        ],
-                    );
+                    put(&mut c, 5, &[letter, HEX[(x.param >> 4) as usize], HEX[(x.param & 15) as usize]]);
                 }
             }
             CellView::Volume => {
@@ -661,24 +574,17 @@ impl Player for ItEnginePlayer {
         let n = s.data_l.len().min(WAVE_MAX);
         let data = s.data_l[..n].iter().map(|&x| x as f32 / 32768.0).collect();
         let looped = s.looped.then_some((s.loop_start, s.loop_end));
-        Some(Wave {
-            data,
-            looped,
-            ref_pitch: 60.0,
-            ref_rate: s.c5speed as f32,
-        })
+        Some(Wave { data, looped, ref_pitch: 60.0, ref_rate: s.c5speed as f32 })
     }
     fn scope(&self, ch: usize) -> Option<ScopeData> {
         // always Some: this backend has the real waveform (silence = volume 0)
         Some(match self.p.scope(ch) {
             Some((samples, volume)) => ScopeData { samples, volume },
-            None => ScopeData {
-                samples: [0; 40],
-                volume: 0,
-            },
+            None => ScopeData { samples: [0; 40], volume: 0 },
         })
     }
 }
+
 
 // ---------------------------------------------------------------------------
 // own Rust XM engine backend (FastTracker II replayer port)
@@ -693,11 +599,7 @@ pub struct XmEnginePlayer {
 impl XmEnginePlayer {
     pub fn load(data: &[u8], output_rate: u32) -> Result<Self, String> {
         let m = crate::xm::format::load(data).map_err(|e| e.to_string())?;
-        Ok(XmEnginePlayer {
-            p: crate::xm::XmPlayer::new(m, output_rate),
-            file_size: data.len(),
-            buf: Vec::new(),
-        })
+        Ok(XmEnginePlayer { p: crate::xm::XmPlayer::new(m, output_rate), file_size: data.len(), buf: Vec::new() })
     }
 }
 
@@ -706,11 +608,7 @@ impl Player for XmEnginePlayer {
         false
     }
     fn timing_text(&self) -> String {
-        if self.p.m.linear {
-            "XM LIN".into()
-        } else {
-            "XM AMI".into()
-        }
+        if self.p.m.linear { "XM LIN".into() } else { "XM AMI".into() }
     }
     fn format_name(&self) -> &str {
         "XM (Rust engine)"
@@ -719,10 +617,7 @@ impl Player for XmEnginePlayer {
         self.p.m.title.clone()
     }
     fn num_channels(&self) -> usize {
-        self.p
-            .m
-            .num_channels
-            .clamp(1, crate::xm::format::MAX_CHANNELS)
+        self.p.m.num_channels.clamp(1, crate::xm::format::MAX_CHANNELS)
     }
     fn num_orders(&self) -> i32 {
         self.p.m.song_length.max(1) as i32
@@ -730,23 +625,12 @@ impl Player for XmEnginePlayer {
     fn num_samples(&self) -> i32 {
         // instruments up to the last one with a name or samples
         let m = &self.p.m;
-        let last = (1..=128)
-            .rev()
-            .find(|&i| !m.instr_names[i].trim().is_empty() || m.instruments[i].is_some())
-            .unwrap_or(1);
+        let last = (1..=128).rev().find(|&i| !m.instr_names[i].trim().is_empty() || m.instruments[i].is_some()).unwrap_or(1);
         last as i32
     }
     fn sample_info(&self, index: i32) -> SampleInfo {
         let i = (index.max(0) as usize + 1).min(128);
-        SampleInfo {
-            name: self.p.m.instr_names[i].clone(),
-            length: if self.p.m.instruments[i].is_some() {
-                None
-            } else {
-                Some(0)
-            },
-            ..Default::default()
-        }
+        SampleInfo { name: self.p.m.instr_names[i].clone(), length: if self.p.m.instruments[i].is_some() { None } else { Some(0) }, ..Default::default() }
     }
     fn file_size(&self) -> usize {
         self.file_size
@@ -812,12 +696,7 @@ impl Player for XmEnginePlayer {
         if pattern < 0 {
             return 64;
         }
-        self.p
-            .m
-            .patterns
-            .get(pattern as usize)
-            .map(|p| p.rows as i32)
-            .unwrap_or(64)
+        self.p.m.patterns.get(pattern as usize).map(|p| p.rows as i32).unwrap_or(64)
     }
     fn order_pattern(&self, order: i32) -> Option<i32> {
         if order < 0 || order as usize >= self.p.m.song_length {
@@ -837,15 +716,11 @@ impl Player for XmEnginePlayer {
             return c;
         }
         let n = pat.note(row as usize, ch);
-        put(
-            &mut c,
-            0,
-            &note_text(match n.note {
-                97 => 255,
-                1..=96 => n.note,
-                _ => 0,
-            }),
-        );
+        put(&mut c, 0, &note_text(match n.note {
+            97 => 255,
+            1..=96 => n.note,
+            _ => 0,
+        }));
         match n.instr {
             0 => put(&mut c, 3, &[DOT, DOT]),
             1..=99 => put(&mut c, 3, &[b'0' + n.instr / 10, b'0' + n.instr % 10]),
@@ -861,15 +736,7 @@ impl Player for XmEnginePlayer {
                         10..=35 => b'A' + n.efx - 10,
                         _ => b'?',
                     };
-                    put(
-                        &mut c,
-                        5,
-                        &[
-                            l,
-                            HEX[(n.param >> 4) as usize],
-                            HEX[(n.param & 15) as usize],
-                        ],
-                    );
+                    put(&mut c, 5, &[l, HEX[(n.param >> 4) as usize], HEX[(n.param & 15) as usize]]);
                 }
             }
             CellView::Volume => {
@@ -906,34 +773,18 @@ impl Player for XmEnginePlayer {
         VuState::Level((self.p.level(ch).sqrt() * 48.0 + 0.5).min(48.0) as u8)
     }
     fn wave(&self, index: i32, pitch: i32) -> Option<Wave> {
-        let ins = self
-            .p
-            .m
-            .instruments
-            .get(usize::try_from(index).ok()? + 1)?
-            .as_ref()?;
-        let s = ins
-            .samples
-            .get(ins.note2sample[pitch.clamp(0, 95) as usize] as usize)?;
+        let ins = self.p.m.instruments.get(usize::try_from(index).ok()? + 1)?.as_ref()?;
+        let s = ins.samples.get(ins.note2sample[pitch.clamp(0, 95) as usize] as usize)?;
         let n = s.data.len().min(WAVE_MAX);
         let data = s.data[..n].iter().map(|&x| x as f32 / 32768.0).collect();
-        let looped = (s.loop_type != 0 && s.loop_len > 2)
-            .then_some((s.loop_start, s.loop_start + s.loop_len));
+        let looped = (s.loop_type != 0 && s.loop_len > 2).then_some((s.loop_start, s.loop_start + s.loop_len));
         // FT2: C-4 plays at 8363 Hz, moved by the sample's relative note and finetune
-        Some(Wave {
-            data,
-            looped,
-            ref_pitch: 48.0 - s.relative_note as f32 - s.finetune as f32 / 128.0,
-            ref_rate: 8363.0,
-        })
+        Some(Wave { data, looped, ref_pitch: 48.0 - s.relative_note as f32 - s.finetune as f32 / 128.0, ref_rate: 8363.0 })
     }
     fn scope(&self, ch: usize) -> Option<ScopeData> {
         Some(match self.p.scope(ch) {
             Some((samples, volume)) => ScopeData { samples, volume },
-            None => ScopeData {
-                samples: [0; 40],
-                volume: 0,
-            },
+            None => ScopeData { samples: [0; 40], volume: 0 },
         })
     }
 }
@@ -967,17 +818,10 @@ mod mpt {
             m.set_stereo_separation(stereo_separation as i32);
             let format = m.metadata("type").to_ascii_uppercase();
             let n = m.num_channels().max(1) as usize;
-            Ok(OpenMptPlayer {
-                m,
-                rate: output_rate,
-                playing: false,
-                format,
-                file_size: data.len(),
-                muted: vec![false; n],
-                num_channels: n,
-            })
+            Ok(OpenMptPlayer { m, rate: output_rate, playing: false, format, file_size: data.len(), muted: vec![false; n], num_channels: n })
         }
     }
+
 
     impl Player for OpenMptPlayer {
         fn is_protracker(&self) -> bool {
@@ -1000,22 +844,11 @@ mod mpt {
         }
         fn num_samples(&self) -> i32 {
             let ni = self.m.num_instruments();
-            if ni > 0 {
-                ni
-            } else {
-                self.m.num_samples()
-            }
+            if ni > 0 { ni } else { self.m.num_samples() }
         }
         fn sample_info(&self, index: i32) -> SampleInfo {
-            let name = if self.m.num_instruments() > 0 {
-                self.m.instrument_name(index)
-            } else {
-                self.m.sample_name(index)
-            };
-            SampleInfo {
-                name,
-                ..Default::default()
-            }
+            let name = if self.m.num_instruments() > 0 { self.m.instrument_name(index) } else { self.m.sample_name(index) };
+            SampleInfo { name, ..Default::default() }
         }
         fn file_size(&self) -> usize {
             self.file_size
@@ -1032,9 +865,7 @@ mod mpt {
             let frames = out.len() / 2;
             let mut done = 0;
             while done < frames {
-                let n = self
-                    .m
-                    .read_stereo(self.rate, &mut out[done * 2..frames * 2]);
+                let n = self.m.read_stereo(self.rate, &mut out[done * 2..frames * 2]);
                 if n == 0 {
                     out[done * 2..].fill(0);
                     self.playing = false;
@@ -1085,11 +916,7 @@ mod mpt {
                 return None;
             }
             let p = self.m.order_pattern(order);
-            if p < 0 || p >= self.m.num_patterns() {
-                None
-            } else {
-                Some(p)
-            }
+            if p < 0 || p >= self.m.num_patterns() { None } else { Some(p) }
         }
 
         fn cell(&self, pattern: i32, row: i32, ch: usize, view: CellView) -> Cell {
@@ -1098,11 +925,7 @@ mod mpt {
                 return c;
             }
             let ch = ch as i32;
-            put(
-                &mut c,
-                0,
-                &note_text(self.m.command(pattern, row, ch, CMD_NOTE)),
-            );
+            put(&mut c, 0, &note_text(self.m.command(pattern, row, ch, CMD_NOTE)));
 
             let ins = self.m.command(pattern, row, ch, CMD_INSTRUMENT);
             if ins == 0 {
@@ -1110,11 +933,7 @@ mod mpt {
             } else if ins < 100 {
                 put(&mut c, 3, &[b'0' + ins / 10, b'0' + ins % 10]);
             } else {
-                put(
-                    &mut c,
-                    3,
-                    &[HEX[(ins >> 4) as usize], HEX[(ins & 15) as usize]],
-                );
+                put(&mut c, 3, &[HEX[(ins >> 4) as usize], HEX[(ins & 15) as usize]]);
             }
 
             match view {
@@ -1124,22 +943,9 @@ mod mpt {
                     if eff == 0 && par == 0 {
                         put(&mut c, 5, &[DOT; 3]);
                     } else {
-                        let letter = self
-                            .m
-                            .format_command(pattern, row, ch, CMD_EFFECT)
-                            .bytes()
-                            .next()
-                            .unwrap_or(b'?');
-                        let letter = if letter == b'.' || letter == b' ' {
-                            DOT
-                        } else {
-                            letter
-                        };
-                        put(
-                            &mut c,
-                            5,
-                            &[letter, HEX[(par >> 4) as usize], HEX[(par & 15) as usize]],
-                        );
+                        let letter = self.m.format_command(pattern, row, ch, CMD_EFFECT).bytes().next().unwrap_or(b'?');
+                        let letter = if letter == b'.' || letter == b' ' { DOT } else { letter };
+                        put(&mut c, 5, &[letter, HEX[(par >> 4) as usize], HEX[(par & 15) as usize]]);
                     }
                 }
                 CellView::Volume => {
@@ -1147,12 +953,7 @@ mod mpt {
                     if veff == 0 {
                         put(&mut c, 5, &[DOT; 3]);
                     } else {
-                        let letter = self
-                            .m
-                            .format_command(pattern, row, ch, CMD_VOLUMEEFFECT)
-                            .bytes()
-                            .next()
-                            .unwrap_or(b'?');
+                        let letter = self.m.format_command(pattern, row, ch, CMD_VOLUMEEFFECT).bytes().next().unwrap_or(b'?');
                         let v = self.m.command(pattern, row, ch, CMD_VOLUME).min(99);
                         put(&mut c, 5, &[letter, b'0' + v / 10, b'0' + v % 10]);
                     }
@@ -1177,11 +978,7 @@ mod mpt {
 
 /// Loads a file with the most fitting backend: ProTracker engine for MODs it can
 /// load, otherwise libopenmpt (when available).
-pub fn load_any(
-    data: &[u8],
-    output_rate: u32,
-    stereo_separation: u8,
-) -> Result<Box<dyn Player>, String> {
+pub fn load_any(data: &[u8], output_rate: u32, stereo_separation: u8) -> Result<Box<dyn Player>, String> {
     load_with(data, output_rate, stereo_separation, false)
 }
 
@@ -1197,12 +994,7 @@ pub fn own_engine(data: &[u8]) -> bool {
 
 /// Like `load_any`, but IT files go to the own Rust IT engine unless
 /// `prefer_openmpt` is set (and libopenmpt is available).
-pub fn load_with(
-    data: &[u8],
-    output_rate: u32,
-    stereo_separation: u8,
-    prefer_openmpt: bool,
-) -> Result<Box<dyn Player>, String> {
+pub fn load_with(data: &[u8], output_rate: u32, stereo_separation: u8, prefer_openmpt: bool) -> Result<Box<dyn Player>, String> {
     if own_engine(data) && !(prefer_openmpt && cfg!(has_openmpt)) {
         let res: Result<Box<dyn Player>, String> = if crate::xm::format::detect(data) {
             XmEnginePlayer::load(data, output_rate).map(|p| Box::new(p) as Box<dyn Player>)

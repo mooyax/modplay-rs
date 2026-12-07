@@ -19,23 +19,13 @@ pub struct Mod2WavOptions {
 
 impl Default for Mod2WavOptions {
     fn default() -> Self {
-        Mod2WavOptions {
-            output_rate: 44100,
-            num_loops: 0,
-            fadeout: false,
-            fadeout_seconds: 6,
-            max_frames: 0,
-        }
+        Mod2WavOptions { output_rate: 44100, num_loops: 0, fadeout: false, fadeout_seconds: 6, max_frames: 0 }
     }
 }
 
 /// Renders the whole song and returns interleaved stereo 16-bit samples.
 /// `progress` is called once per replayer tick with the number of frames rendered so far.
-pub fn render_mod(
-    engine: &mut Engine,
-    opt: &Mod2WavOptions,
-    mut progress: impl FnMut(usize),
-) -> Vec<i16> {
+pub fn render_mod(engine: &mut Engine, opt: &Mod2WavOptions, mut progress: impl FnMut(usize)) -> Vec<i16> {
     let rate = opt.output_rate;
 
     // do some prep work (mod2WavRender)

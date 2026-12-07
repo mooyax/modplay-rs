@@ -44,9 +44,7 @@ fn state<'a>(p: *const MpPlayer) -> Option<std::sync::MutexGuard<'a, State>> {
 }
 
 fn to_c(s: String) -> *mut c_char {
-    CString::new(s.replace('\0', " "))
-        .map(CString::into_raw)
-        .unwrap_or(std::ptr::null_mut())
+    CString::new(s.replace('\0', " ")).map(CString::into_raw).unwrap_or(std::ptr::null_mut())
 }
 
 /// JSON string literal
@@ -67,37 +65,19 @@ fn js(s: &str) -> String {
 
 /// Module texts are 8-bit (mostly CP437 / Latin-1): keep ASCII, show the rest as Latin-1
 fn text(s: &str) -> String {
-    s.trim_end_matches(['\0', ' '])
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect()
+    s.trim_end_matches(['\0', ' ']).chars().map(|c| if c.is_control() { ' ' } else { c }).collect()
 }
 
 /// A pattern cell as display text: the player's font chars as ASCII ('.' for empty fields)
 fn cell_text(c: &[u8; 8]) -> String {
-    c.iter()
-        .map(|&b| {
-            if b == DOT {
-                '.'
-            } else if (0x20..0x7f).contains(&b) {
-                b as char
-            } else {
-                ' '
-            }
-        })
-        .collect()
+    c.iter().map(|&b| if b == DOT { '.' } else if (0x20..0x7f).contains(&b) { b as char } else { ' ' }).collect()
 }
 
 /// Loads a song (MOD, IT, S3M, XM) for output at `rate` Hz. `stereo_separation` 0..100 (%)
 /// is used by the ProTracker engine (MOD). The song starts playing from the beginning,
 /// looping until mp_set_loop(p, 0). Returns NULL on failure (see mp_last_error).
 #[no_mangle]
-pub unsafe extern "C" fn mp_load(
-    data: *const u8,
-    len: usize,
-    rate: u32,
-    stereo_separation: u32,
-) -> *mut MpPlayer {
+pub unsafe extern "C" fn mp_load(data: *const u8, len: usize, rate: u32, stereo_separation: u32) -> *mut MpPlayer {
     if data.is_null() || len == 0 {
         set_error("no data");
         return std::ptr::null_mut();
@@ -110,15 +90,7 @@ pub unsafe extern "C" fn mp_load(
             let n = p.num_channels();
             let kinds = kinds::classify(p.as_ref());
             Box::into_raw(Box::new(MpPlayer {
-                inner: Mutex::new(State {
-                    p,
-                    rate,
-                    stop_at_end: false,
-                    vu: vec![0.0; n],
-                    vu_counter: vec![0; n],
-                    frames_since_vu: 0,
-                    kinds,
-                }),
+                inner: Mutex::new(State { p, rate, stop_at_end: false, vu: vec![0.0; n], vu_counter: vec![0; n], frames_since_vu: 0, kinds }),
             }))
         }
         Err(e) => {
@@ -169,11 +141,7 @@ pub unsafe extern "C" fn mp_render(p: *const MpPlayer, out: *mut f32, frames: u3
     s.frames_since_vu += frames as u64;
     // a song that ends inside this block counts the whole block (the app only needs to
     // know roughly when it ended)
-    if was_ended {
-        0
-    } else {
-        frames
-    }
+    if was_ended { 0 } else { frames }
 }
 
 /// Loop the song (on, the default) or stop at its end (off: mp_ended then tells).
@@ -212,9 +180,7 @@ fn used_channels(pl: &dyn Player) -> Vec<usize> {
     let mut used = vec![false; nch];
     let mut seen = std::collections::HashSet::new();
     for o in 0..pl.num_orders() {
-        let Some(pat) = pl.order_pattern(o) else {
-            continue;
-        };
+        let Some(pat) = pl.order_pattern(o) else { continue };
         if !seen.insert(pat) {
             continue;
         }
@@ -237,27 +203,14 @@ fn used_channels(pl: &dyn Player) -> Vec<usize> {
 /// instrument: "drums", "bass", "lead", "pad" or "other" (also for unused ones).
 #[no_mangle]
 pub unsafe extern "C" fn mp_info_json(p: *const MpPlayer) -> *mut c_char {
-    let Some(s) = state(p) else {
-        return std::ptr::null_mut();
-    };
+    let Some(s) = state(p) else { return std::ptr::null_mut() };
     let pl = &s.p;
-    let orders: Vec<String> = (0..pl.num_orders())
-        .map(|o| pl.order_pattern(o).unwrap_or(-1).to_string())
-        .collect();
-    let samples: Vec<String> = (0..pl.num_samples())
-        .map(|i| js(&text(&pl.sample_info(i).name)))
-        .collect();
-    let used: Vec<String> = used_channels(pl.as_ref())
-        .iter()
-        .map(|c| c.to_string())
-        .collect();
+    let orders: Vec<String> = (0..pl.num_orders()).map(|o| pl.order_pattern(o).unwrap_or(-1).to_string()).collect();
+    let samples: Vec<String> = (0..pl.num_samples()).map(|i| js(&text(&pl.sample_info(i).name))).collect();
+    let used: Vec<String> = used_channels(pl.as_ref()).iter().map(|c| c.to_string()).collect();
     let guess = |i: i32| s.kinds.get(i as usize + 1).copied();
-    let kinds: Vec<String> = (0..pl.num_samples())
-        .map(|i| js(guess(i).map_or("other", |g| g.kind.name())))
-        .collect();
-    let conf: Vec<String> = (0..pl.num_samples())
-        .map(|i| format!("{:.2}", guess(i).map_or(0.0, |g| g.confidence)))
-        .collect();
+    let kinds: Vec<String> = (0..pl.num_samples()).map(|i| js(guess(i).map_or("other", |g| g.kind.name()))).collect();
+    let conf: Vec<String> = (0..pl.num_samples()).map(|i| format!("{:.2}", guess(i).map_or(0.0, |g| g.confidence))).collect();
     to_c(format!(
         "{{\"title\":{},\"format\":{},\"timing\":{},\"channels\":{},\"orders\":[{}],\"samples\":[{}],\"kinds\":[{}],\"kindConfidence\":[{}],\"usedChannels\":[{}],\"volumeColumn\":{},\"protracker\":{},\"fileSize\":{},\"rate\":{}}}",
         js(&text(&pl.title())),
@@ -280,9 +233,7 @@ pub unsafe extern "C" fn mp_info_json(p: *const MpPlayer) -> *mut c_char {
 /// "seconds", "ended"}.
 #[no_mangle]
 pub unsafe extern "C" fn mp_status_json(p: *const MpPlayer) -> *mut c_char {
-    let Some(s) = state(p) else {
-        return std::ptr::null_mut();
-    };
+    let Some(s) = state(p) else { return std::ptr::null_mut() };
     let st = s.p.status();
     to_c(format!(
         "{{\"playing\":{},\"order\":{},\"pattern\":{},\"row\":{},\"rows\":{},\"speed\":{},\"bpm\":{},\"seconds\":{:.3},\"ended\":{}}}",
@@ -303,22 +254,10 @@ pub unsafe extern "C" fn mp_status_json(p: *const MpPlayer) -> *mut c_char {
 /// ("C-3 01 A0F"-style: note, instrument, then the effect, or the volume column with
 /// `volume_view` = 1).
 #[no_mangle]
-pub unsafe extern "C" fn mp_rows_json(
-    p: *const MpPlayer,
-    pattern: i32,
-    first_row: i32,
-    count: i32,
-    volume_view: i32,
-) -> *mut c_char {
-    let Some(s) = state(p) else {
-        return std::ptr::null_mut();
-    };
+pub unsafe extern "C" fn mp_rows_json(p: *const MpPlayer, pattern: i32, first_row: i32, count: i32, volume_view: i32) -> *mut c_char {
+    let Some(s) = state(p) else { return std::ptr::null_mut() };
     let pl = &s.p;
-    let view = if volume_view != 0 && pl.has_volume_column() {
-        CellView::Volume
-    } else {
-        CellView::Effect
-    };
+    let view = if volume_view != 0 && pl.has_volume_column() { CellView::Volume } else { CellView::Effect };
     let rows = pl.num_rows(pattern).max(0);
     let from = first_row.max(0);
     let to = first_row.saturating_add(count.max(0)).min(rows);
@@ -376,12 +315,7 @@ pub unsafe extern "C" fn mp_vu(p: *const MpPlayer, out: *mut f32, n: u32) -> u32
 /// (40 * n floats). A silent channel, or one the engine has no scope for, is flat.
 /// Returns the channels written.
 #[no_mangle]
-pub unsafe extern "C" fn mp_scopes(
-    p: *const MpPlayer,
-    chans: *const u32,
-    n: u32,
-    out: *mut f32,
-) -> u32 {
+pub unsafe extern "C" fn mp_scopes(p: *const MpPlayer, chans: *const u32, n: u32, out: *mut f32) -> u32 {
     if chans.is_null() || out.is_null() {
         return 0;
     }
@@ -415,9 +349,7 @@ pub unsafe extern "C" fn mp_set_muted(p: *const MpPlayer, ch: u32, muted: i32) {
 
 #[no_mangle]
 pub unsafe extern "C" fn mp_is_muted(p: *const MpPlayer, ch: u32) -> i32 {
-    state(p)
-        .map(|s| s.p.is_muted(ch as usize) as i32)
-        .unwrap_or(0)
+    state(p).map(|s| s.p.is_muted(ch as usize) as i32).unwrap_or(0)
 }
 
 #[no_mangle]
@@ -443,14 +375,7 @@ pub struct MpExport {
 /// longer than `max_seconds` is cut there (and faded). NULL on failure (mp_last_error).
 /// Measuring the song renders it once, so this takes a moment (a fraction of real time).
 #[no_mangle]
-pub unsafe extern "C" fn mp_export_begin(
-    data: *const u8,
-    len: usize,
-    rate: u32,
-    stereo_separation: u32,
-    fade_seconds: f32,
-    max_seconds: f32,
-) -> *mut MpExport {
+pub unsafe extern "C" fn mp_export_begin(data: *const u8, len: usize, rate: u32, stereo_separation: u32, fade_seconds: f32, max_seconds: f32) -> *mut MpExport {
     if data.is_null() || len == 0 {
         set_error("no data");
         return std::ptr::null_mut();
@@ -480,22 +405,13 @@ pub unsafe extern "C" fn mp_export_begin(
     }
     let mut b = b;
     b.play_from(0);
-    Box::into_raw(Box::new(MpExport {
-        p: b,
-        song: song.min(max),
-        fade: (fade_seconds.max(0.0) * rate as f32) as u64,
-        done: 0,
-    }))
+    Box::into_raw(Box::new(MpExport { p: b, song: song.min(max), fade: (fade_seconds.max(0.0) * rate as f32) as u64, done: 0 }))
 }
 
 /// The frames the export writes in all (song + fade-out).
 #[no_mangle]
 pub unsafe extern "C" fn mp_export_frames(e: *const MpExport) -> u64 {
-    if e.is_null() {
-        0
-    } else {
-        (*e).song + (*e).fade
-    }
+    if e.is_null() { 0 } else { (*e).song + (*e).fade }
 }
 
 /// The next up to `frames` frames of interleaved stereo float (-1..1) into `out`; returns the
@@ -515,11 +431,7 @@ pub unsafe extern "C" fn mp_export_next(e: *mut MpExport, out: *mut f32, frames:
     e.p.render_f32(out);
     for (i, f) in out.chunks_exact_mut(2).enumerate() {
         let pos = e.done + i as u64;
-        let g = if pos < e.song {
-            1.0
-        } else {
-            1.0 - (pos - e.song) as f32 / e.fade.max(1) as f32
-        };
+        let g = if pos < e.song { 1.0 } else { 1.0 - (pos - e.song) as f32 / e.fade.max(1) as f32 };
         f[0] = (f[0] * g).clamp(-1.0, 1.0);
         f[1] = (f[1] * g).clamp(-1.0, 1.0);
     }

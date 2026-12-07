@@ -1,9 +1,7 @@
 //! pt2wav - render a ProTracker .MOD to .WAV using the ProTracker engine (port of pt2-clone).
 
 use modplay::consts::{MAX_AUDIO_FREQUENCY, MIN_AUDIO_FREQUENCY};
-use modplay::{
-    render_mod, write_wav, AmigaModel, Engine, EngineConfig, Mod2WavOptions, Module, TimingMode,
-};
+use modplay::{render_mod, write_wav, AmigaModel, Engine, EngineConfig, Mod2WavOptions, Module, TimingMode};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -32,10 +30,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn parse_num<T: std::str::FromStr>(
-    args: &mut impl Iterator<Item = String>,
-    name: &str,
-) -> Result<T, String> {
+fn parse_num<T: std::str::FromStr>(args: &mut impl Iterator<Item = String>, name: &str) -> Result<T, String> {
     let v = args.next().ok_or_else(|| format!("{name} needs a value"))?;
     v.parse().map_err(|_| format!("bad value for {name}: {v}"))
 }
@@ -93,13 +88,8 @@ fn run() -> Result<(), String> {
     let output = output.unwrap_or_else(|| input.with_extension("wav"));
 
     let data = std::fs::read(&input).map_err(|e| format!("{}: {e}", input.display()))?;
-    let song = Module::load(&data, cfg.max_sample_length)
-        .map_err(|e| format!("{}: {e}", input.display()))?;
-    eprintln!(
-        "loaded \"{}\" ({} orders)",
-        song.name_str().trim_end(),
-        song.song_length
-    );
+    let song = Module::load(&data, cfg.max_sample_length).map_err(|e| format!("{}: {e}", input.display()))?;
+    eprintln!("loaded \"{}\" ({} orders)", song.name_str().trim_end(), song.song_length);
 
     cfg.output_rate = opt.output_rate;
     opt.max_frames = (max_seconds * opt.output_rate as u64) as usize;
@@ -111,11 +101,6 @@ fn run() -> Result<(), String> {
     let f = std::fs::File::create(&output).map_err(|e| format!("{}: {e}", output.display()))?;
     let mut w = std::io::BufWriter::new(f);
     write_wav(&mut w, &samples, opt.output_rate).map_err(|e| e.to_string())?;
-    eprintln!(
-        "wrote {} ({:.0}:{:05.2})",
-        output.display(),
-        (secs / 60.0).floor(),
-        secs % 60.0
-    );
+    eprintln!("wrote {} ({:.0}:{:05.2})", output.display(), (secs / 60.0).floor(), secs % 60.0);
     Ok(())
 }

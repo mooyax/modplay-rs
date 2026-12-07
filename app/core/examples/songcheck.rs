@@ -8,29 +8,12 @@ fn main() {
         let data = std::fs::read(&path).unwrap();
         let p = unsafe { mp_load(data.as_ptr(), data.len(), 48000, 20) };
         if p.is_null() {
-            println!("{path}: LOAD FAILED {:?}", unsafe {
-                CStr::from_ptr(mp_last_error())
-            });
+            println!("{path}: LOAD FAILED {:?}", unsafe { CStr::from_ptr(mp_last_error()) });
             continue;
         }
-        let info = unsafe { CStr::from_ptr(mp_info_json(p)) }
-            .to_string_lossy()
-            .into_owned();
-        let short: String = info
-            .split(",\"samples\"")
-            .next()
-            .unwrap_or("")
-            .chars()
-            .take(160)
-            .collect();
-        let used = info
-            .split("\"usedChannels\":[")
-            .nth(1)
-            .and_then(|s| s.split(']').next())
-            .unwrap_or("")
-            .split(',')
-            .filter(|s| !s.is_empty())
-            .count();
+        let info = unsafe { CStr::from_ptr(mp_info_json(p)) }.to_string_lossy().into_owned();
+        let short: String = info.split(",\"samples\"").next().unwrap_or("").chars().take(160).collect();
+        let used = info.split("\"usedChannels\":[").nth(1).and_then(|s| s.split(']').next()).unwrap_or("").split(',').filter(|s| !s.is_empty()).count();
         unsafe { mp_set_loop(p, 0) };
         let mut buf = vec![0f32; 1024 * 2];
         let (mut frames, mut peak, mut clip, mut sum) = (0u64, 0f32, 0u64, 0f64);
@@ -39,15 +22,11 @@ fn main() {
             let n = unsafe { mp_render(p, buf.as_mut_ptr(), 1024) };
             for x in &buf[..n as usize * 2] {
                 peak = peak.max(x.abs());
-                if x.abs() >= 0.999 {
-                    clip += 1;
-                }
+                if x.abs() >= 0.999 { clip += 1; }
                 sum += (*x as f64) * (*x as f64);
             }
             frames += n as u64;
-            if n < 1024 || frames > 48000 * 900 {
-                break;
-            }
+            if n < 1024 || frames > 48000 * 900 { break; }
         }
         let secs = frames as f64 / 48000.0;
         let rms = (sum / (frames.max(1) * 2) as f64).sqrt();
