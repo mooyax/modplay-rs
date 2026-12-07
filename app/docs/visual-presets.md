@@ -1,10 +1,17 @@
-# Featherplay visual presets (prototype)
+# Featherplay visual presets
 
 English | [日本語](visual-presets.ja.md)
 
 A visual preset is a visual written as **data (JSON)**. Unlike a module written in code ([visual-modules.md](visual-modules.md)), it contains no program. The app's layers do the heavy work (trails, glowing balls, 3-D points); a preset only says which layers to stack, with which values. Values can be short **expressions** of the song's state.
 
-> This is a prototype; the format may still change. For now there are only the three presets in the app (`app/src/visuals/presets/`); loading them from files comes later.
+## Using presets
+
+- **Import:** in the settings, "Visual presets" → "Import a preset" and pick the file, or open the file with Featherplay from the Files app or another app. An imported preset is added after the built-in effects of the Visual view
+- **Samples:** "Add the sample presets" adds the three below, a start for your own
+- **Export / remove:** long-press a preset in the settings list (or tap "⋯")
+- **Sharing:** pass the exported file on by mail, GitHub and so on; the app has no place for sharing inside it
+
+> The format is `"featherplayVisual": 1`. More layer types may come; what is written now will keep working.
 
 ## Example
 
@@ -30,7 +37,7 @@ A visual preset is a visual written as **data (JSON)**. Unlike a module written 
 }
 ```
 
-The app has the copper bars, the MilkDrop style and the vector bobs rewritten as presets (`copper.json`, `milk.json`, `bobs.json`). A test checks that they draw **exactly the same** as the code versions (`app/tests/visual-presets/run.js`).
+The sample presets are the copper bars, the MilkDrop style and the vector bobs rewritten as presets ([`copper.json`](../src/visuals/presets/copper.json), [`milk.json`](../src/visuals/presets/milk.json), [`bobs.json`](../src/visuals/presets/bobs.json)). A test checks that they draw **exactly the same** as the code versions (`app/tests/visual-presets/run.js`).
 
 ## The file
 

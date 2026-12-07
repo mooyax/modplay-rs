@@ -18,7 +18,8 @@ import { Chip, Icon, IconButton, Panel, useApp } from "./ui";
 import type { Settings, Song, View as ViewKind } from "./store";
 import VisualView from "./visuals/VisualView";
 import { resolveLang } from "./i18n";
-import { VISUALS, visualById } from "./visuals";
+import { allVisuals, visualById } from "./visuals";
+import type { VisualModule } from "./visuals/types";
 
 const LINE = 20;
 const DETAIL_W = 82;
@@ -41,6 +42,8 @@ type Props = {
   onToggleShuffle: () => void;
   /** picks the effect of the Visual view */
   onVisual: (id: string) => void;
+  /** the visual presets the user has added (offered after the built-in effects) */
+  customVisuals: VisualModule[];
   /** set by the screenshot run (App's SHOTS): the view to show, and full screen */
   shotView?: ViewKind;
   shotFull?: boolean;
@@ -412,7 +415,7 @@ export default function PlayerScreen(p: Props) {
   );
 
   // the Visual view: the effect, with its choices along the bottom; a tap opens it full screen
-  const visualModule = visualById(p.settings.visual);
+  const visualModule = visualById(p.settings.visual, p.customVisuals);
   const lang = resolveLang(p.settings.lang);
   const visualChoices = (
     // one line that scrolls sideways (more effects to come). The sideways ScrollView was laid
@@ -421,7 +424,7 @@ export default function PlayerScreen(p: Props) {
     // padding) now holds the line and the ScrollView only fills it
     <View style={{ height: CHOICES_H, minHeight: CHOICES_H, flexShrink: 0, alignSelf: "stretch" }}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: 8, alignItems: "center" }} style={{ flex: 1 }}>
-        {VISUALS.map((v) => (
+        {allVisuals(p.customVisuals).map((v) => (
           <Chip key={v.id} label={v.name[lang]} on={v.id === visualModule.id} onPress={() => p.onVisual(v.id)} />
         ))}
       </ScrollView>

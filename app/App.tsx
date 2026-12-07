@@ -22,6 +22,9 @@ import {
   importUri,
   addTheme,
   loadCustomThemes,
+  loadCustomVisuals,
+  addVisual,
+  isVisualFile,
   loadPlaylists,
   loadSettings,
   removeImported,
@@ -95,6 +98,7 @@ async function selfTest(songs: Song[], end: Song): Promise<string | null> {
 export default function App() {
   const [settings, setSettingsState] = useState<Settings>(() => loadSettings());
   const [customThemes, setCustomThemes] = useState(() => loadCustomThemes());
+  const [customVisuals, setCustomVisuals] = useState(() => loadCustomVisuals());
   const theme = findTheme(settings.theme, customThemes);
   const t = useMemo(() => translator(resolveLang(settings.lang)), [settings.lang]);
   const settingsRef = useRef(settings);
@@ -286,10 +290,22 @@ export default function App() {
   const openUrl = useCallback(
     async (url: string | null) => {
       if (!url || !/^(file|content):/.test(url)) return;
-      // a theme file: add it to the themes and use it
+      // a theme file: add it to the themes and use it; a visual preset: add it to the effects
+      // and show it
       if (/\.(json|fptheme)$/i.test(decodeURIComponent(url))) {
         try {
-          const r = addTheme(await new File(url).text());
+          const text = await new File(url).text();
+          if (isVisualFile(text)) {
+            const v = addVisual(text);
+            if (typeof v === "string") setError(`${t("presetImportFailed")}: ${v}`);
+            else {
+              setCustomVisuals(loadCustomVisuals());
+              setSettings({ ...settingsRef.current, visual: v.id });
+              setScreen("settings");
+            }
+            return;
+          }
+          const r = addTheme(text);
           if (typeof r === "string") setError(`${t("themeImportFailed")}: ${r}`);
           else {
             setCustomThemes(loadCustomThemes());
@@ -374,6 +390,8 @@ export default function App() {
         onBack={() => setScreen("library")}
         customThemes={customThemes}
         onThemes={() => setCustomThemes(loadCustomThemes())}
+        customVisuals={customVisuals}
+        onVisuals={() => setCustomVisuals(loadCustomVisuals())}
       />
     );
   } else if (screen === "player" && current && info) {
@@ -392,6 +410,7 @@ export default function App() {
         onSeek={(order) => Modplay.playFrom(order)}
         onToggleRepeat={() => setSettings({ ...settings, endAction: settings.endAction === "repeat" ? "next" : "repeat" })}
         onVisual={(id) => setSettings({ ...settings, visual: id })}
+        customVisuals={customVisuals}
         shotView={shotView}
         shotFull={shotFull}
         onToggleShuffle={() => {

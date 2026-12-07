@@ -1,7 +1,7 @@
 {
   "featherplayVisual": 1,
-  "id": "bobs-json",
-  "name": { "ja": "ベクターボブ（JSON）", "en": "Vector bobs (JSON)" },
+  "id": "sample-bobs",
+  "name": { "ja": "ベクターボブ（プリセットの見本）", "en": "Vector bobs (sample preset)" },
   "author": "Featherplay",
   "license": "CC0-1.0",
   "vars": {

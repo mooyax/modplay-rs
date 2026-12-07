@@ -1,7 +1,7 @@
 {
   "featherplayVisual": 1,
-  "id": "copper-json",
-  "name": { "ja": "コッパーバー（JSON）", "en": "Copper bars (JSON)" },
+  "id": "sample-copper",
+  "name": { "ja": "コッパーバー（プリセットの見本）", "en": "Copper bars (sample preset)" },
   "author": "Featherplay",
   "license": "CC0-1.0",
   "layers": [

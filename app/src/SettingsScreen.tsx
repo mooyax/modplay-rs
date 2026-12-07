@@ -11,7 +11,9 @@ import { resolveLang } from "./i18n";
 import * as DocumentPicker from "expo-document-picker";
 import * as Sharing from "expo-sharing";
 import { File } from "expo-file-system";
-import { addTheme, removeTheme, themeToFile } from "./store";
+import { addTheme, addVisual, removeTheme, removeVisual, themeToFile, visualToFile } from "./store";
+import { SAMPLE_PRESETS } from "./visuals/presets";
+import type { VisualModule } from "./visuals/types";
 import { BUNDLED } from "./songs";
 import { LICENSE } from "./license";
 import type { Settings } from "./store";
@@ -27,9 +29,13 @@ type Props = {
   customThemes: Theme[];
   /** the theme files changed (read them again) */
   onThemes: () => void;
+  /** the visual presets the user has added */
+  customVisuals: VisualModule[];
+  /** the visual preset files changed (read them again) */
+  onVisuals: () => void;
 };
 
-export default function SettingsScreen({ settings, onChange, onBack, customThemes, onThemes }: Props) {
+export default function SettingsScreen({ settings, onChange, onBack, customThemes, onThemes, customVisuals, onVisuals }: Props) {
   const { theme, t } = useApp();
   const [page, setPage] = useState<"main" | "licenses" | "credits">("main");
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => onChange({ ...settings, [k]: v });
@@ -107,6 +113,31 @@ export default function SettingsScreen({ settings, onChange, onBack, customTheme
     await Sharing.shareAsync(themeToFile(th), { mimeType: "application/json", UTI: "public.json", dialogTitle: th.name[lang] });
   };
 
+  // visual presets: JSON files that describe an effect of the Visual view (data only: layers,
+  // colours and numbers; see docs/visual-presets.md). Imported from the user's own files, or the
+  // samples added; a tap picks one for the Visual view, a long press exports or removes it
+  const [presetMenu, setPresetMenu] = useState<VisualModule | null>(null);
+  const [presetMsg, setPresetMsg] = useState("");
+  const importPreset = async () => {
+    setPresetMsg("");
+    const r = await DocumentPicker.getDocumentAsync({ type: ["application/json", "public.json", "*/*"], copyToCacheDirectory: true });
+    if (r.canceled || !r.assets?.[0]) return;
+    try {
+      const v = addVisual(await new File(r.assets[0].uri).text());
+      if (typeof v === "string") return setPresetMsg(`${t("presetImportFailed")}: ${v}`);
+      onVisuals();
+      set("visual", v.id);
+      setPresetMsg(`${t("presetAdded")}: ${v.name[lang]}`);
+    } catch (e: any) {
+      setPresetMsg(`${t("presetImportFailed")}: ${String(e?.message ?? e)}`);
+    }
+  };
+  const addSamples = () => {
+    const bad = SAMPLE_PRESETS.map((p) => addVisual(p)).filter((v): v is string => typeof v === "string");
+    onVisuals();
+    setPresetMsg(bad.length ? `${t("presetImportFailed")}: ${bad.join(" / ")}` : t("presetSamplesAdded"));
+  };
+
   const main = (
     <View style={{ gap: 18 }}>
       <Section label={t("language")}>
@@ -151,6 +182,29 @@ export default function SettingsScreen({ settings, onChange, onBack, customTheme
         {themeError !== "" && <Text style={{ color: theme.note, fontSize: 12, paddingHorizontal: 14, paddingBottom: 6 }}>{themeError}</Text>}
         <Row label={t("themeImport")} onPress={importTheme} />
         <Row label={t("themeExport")} onPress={exportTheme} last />
+      </Section>
+
+      <Section label={t("presets")}>
+        {customVisuals.map((v) => (
+          <Pressable
+            key={v.id}
+            accessibilityRole="button"
+            accessibilityState={{ selected: settings.visual === v.id }}
+            onPress={() => set("visual", v.id)}
+            onLongPress={() => setPresetMenu(v)}
+            style={{ minHeight: 46, paddingHorizontal: 14, paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: 10, borderBottomWidth: 1, borderBottomColor: theme.panel2 }}
+          >
+            <Text style={{ flex: 1, color: settings.visual === v.id ? theme.acc : theme.text, fontSize: 15 }}>{v.name[lang]}</Text>
+            <Text style={{ color: theme.dim, fontSize: 16 }} onPress={() => setPresetMenu(v)} accessibilityLabel={t("presetMenu")}>
+              ⋯
+            </Text>
+          </Pressable>
+        ))}
+        {customVisuals.length === 0 && <Text style={{ color: theme.dim, fontSize: 12, paddingHorizontal: 14, paddingVertical: 10 }}>{t("presetsNone")}</Text>}
+        {presetMsg !== "" && <Text style={{ color: theme.note, fontSize: 12, paddingHorizontal: 14, paddingVertical: 6 }}>{presetMsg}</Text>}
+        <Row label={t("presetImport")} onPress={importPreset} />
+        <Row label={t("presetSamples")} onPress={addSamples} />
+        <Row label={t("presetFormat")} onPress={() => Linking.openURL(`${REPO}/blob/main/app/docs/visual-presets${lang === "ja" ? ".ja" : ""}.md`)} last />
       </Section>
 
       <Section label={t("display")}>
@@ -216,6 +270,29 @@ export default function SettingsScreen({ settings, onChange, onBack, customTheme
         )}
       </Section>
     </View>
+  );
+
+  const presetSheet = presetMenu && (
+    <Sheet onClose={() => setPresetMenu(null)} title={presetMenu.name[lang]}>
+      <SheetButton
+        label={t("presetExport")}
+        onPress={async () => {
+          const uri = visualToFile(presetMenu.id);
+          setPresetMenu(null);
+          if (uri) await Sharing.shareAsync(uri, { mimeType: "application/json", UTI: "public.json", dialogTitle: presetMenu.name[lang] });
+        }}
+      />
+      <SheetButton
+        danger
+        label={t("presetRemove")}
+        onPress={() => {
+          removeVisual(presetMenu.id);
+          if (settings.visual === presetMenu.id) set("visual", "copper");
+          onVisuals();
+          setPresetMenu(null);
+        }}
+      />
+    </Sheet>
   );
 
   const themeSheet = themeMenu && (
@@ -285,6 +362,7 @@ export default function SettingsScreen({ settings, onChange, onBack, customTheme
       </View>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>{page === "main" ? main : page === "licenses" ? licenses : credits}</ScrollView>
       {themeSheet}
+      {presetSheet}
     </View>
   );
 }

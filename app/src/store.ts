@@ -5,6 +5,8 @@ import { copyAsync } from "expo-file-system/legacy";
 import { Asset } from "expo-asset";
 import type { LangSetting } from "./i18n";
 import { parseTheme, themeFile, type Theme } from "./theme";
+import { loadPreset, PresetError } from "./visuals/preset/preset";
+import type { VisualModule } from "./visuals/types";
 import { BUNDLED, TEST_SONG, type BundledSong } from "./songs";
 
 export type View = "detail" | "notes" | "overview" | "visual";
@@ -238,3 +240,65 @@ export function themeToFile(t: Theme): string {
   f.write(themeFile(t));
   return f.uri;
 }
+
+// ---- visual presets from preset files (Documents/visuals/<id>.json) ----
+
+const visualsDir = () => new Directory(Paths.document, "visuals");
+// a module's id is "preset:<id>"; the file is named after <id>
+const fileId = (moduleId: string) => moduleId.replace(/^preset:/, "").replace(/[^a-z0-9._-]/gi, "_");
+
+/** The visual presets the user has added (a file that no longer reads is left out). */
+export function loadCustomVisuals(): VisualModule[] {
+  const d = visualsDir();
+  if (!d.exists) return [];
+  const out: VisualModule[] = [];
+  for (const f of d.list()) {
+    if (!(f instanceof File) || !f.name.endsWith(".json")) continue;
+    try {
+      out.push(loadPreset(JSON.parse(f.textSync())));
+    } catch {}
+  }
+  return out.sort((a, b) => a.name.en.localeCompare(b.name.en));
+}
+
+/** Adds (or replaces) a visual preset from a preset file's text (or its parsed JSON): the visual, or an error message. */
+export function addVisual(src: string | unknown): VisualModule | string {
+  let json: unknown;
+  try {
+    json = typeof src === "string" ? JSON.parse(src) : src;
+  } catch (e: any) {
+    return `not JSON (${String(e?.message ?? e)})`;
+  }
+  let v: VisualModule;
+  try {
+    v = loadPreset(json);
+  } catch (e: any) {
+    return e instanceof PresetError ? e.message : String(e?.message ?? e);
+  }
+  const d = visualsDir();
+  if (!d.exists) d.create();
+  const f = new File(d, `${fileId(v.id)}.json`);
+  if (f.exists) f.delete();
+  f.create();
+  f.write(JSON.stringify(json, null, 2) + "\n");
+  return v;
+}
+
+export function removeVisual(id: string) {
+  const f = new File(visualsDir(), `${fileId(id)}.json`);
+  if (f.exists) f.delete();
+}
+
+/** A visual preset as a file in the cache folder (to share): a copy of the file it came from. */
+export function visualToFile(id: string): string | null {
+  const src = new File(visualsDir(), `${fileId(id)}.json`);
+  if (!src.exists) return null;
+  const f = new File(Paths.cache, `${fileId(id)}.featherplay-visual.json`);
+  if (f.exists) f.delete();
+  f.create();
+  f.write(src.textSync());
+  return f.uri;
+}
+
+/** Is this text a Featherplay visual preset (rather than a theme file)? */
+export const isVisualFile = (text: string) => /"featherplayVisual"\s*:/.test(text);
