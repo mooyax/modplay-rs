@@ -95,8 +95,9 @@ export default function PlayerScreen(p: Props) {
     return p.settings.hideUnused && info.usedChannels.length > 0 ? info.usedChannels : all;
   }, [info, p.settings.hideUnused]);
 
-  // every song opens in the view set in the settings (the overview needs more than 4 channels)
-  const firstView: ViewKind = p.settings.firstView === "overview" && chans.length <= 4 ? "detail" : p.settings.firstView;
+  // every song opens in the view set in the settings (the Overview too, whatever the number of
+  // channels: its coloured bands look different from the text views even with 4)
+  const firstView: ViewKind = p.settings.firstView;
   const [view, setView] = useState<ViewKind>(firstView);
   const [full, setFull] = useState(false);
   useEffect(() => {
@@ -122,8 +123,7 @@ export default function PlayerScreen(p: Props) {
   useEffect(() => () => {
     if (ctrlTimer.current) clearTimeout(ctrlTimer.current);
   }, []);
-  // a new song keeps the view (Overview only while the song has more than 4 channels)
-  useEffect(() => setView((v) => (v === "overview" && chans.length <= 4 ? "detail" : v)), [info]);
+  // a new song keeps the view
 
   const [status, setStatus] = useState<Modplay.Status | null>(null);
   const [rows, setRows] = useState<{ first: number; cells: string[][] }>({ first: 0, cells: [] });
@@ -324,7 +324,7 @@ export default function PlayerScreen(p: Props) {
     <View style={{ flexDirection: "row", gap: 6, paddingHorizontal: landscape ? 0 : 16, paddingBottom: 8 }}>
       <Chip label={t("detail")} on={view === "detail"} onPress={() => setView("detail")} />
       <Chip label={t("notes")} on={view === "notes"} onPress={() => setView("notes")} />
-      {chans.length > 4 && <Chip label={t("overview")} on={view === "overview"} onPress={() => setView("overview")} />}
+      <Chip label={t("overview")} on={view === "overview"} onPress={() => setView("overview")} />
       <Chip label={t("visual")} on={view === "visual"} onPress={() => setView("visual")} />
     </View>
   );
@@ -482,7 +482,7 @@ export default function PlayerScreen(p: Props) {
     <View style={{ flexDirection: "row", gap: 6, padding: 8 }}>
       <Chip label={t("detail")} on={view === "detail"} onPress={() => setView("detail")} />
       <Chip label={t("notes")} on={view === "notes"} onPress={() => setView("notes")} />
-      {chans.length > 4 && <Chip label={t("overview")} on={view === "overview"} onPress={() => setView("overview")} />}
+      <Chip label={t("overview")} on={view === "overview"} onPress={() => setView("overview")} />
       <Chip label={t("visual")} on={false} onPress={() => setView("visual")} />
     </View>
   );
