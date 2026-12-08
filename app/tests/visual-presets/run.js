@@ -278,6 +278,14 @@ bad({ featherplayVisual: 1, name: "x", vars: { time: {} }, layers: [{ type: "cle
   assert.strictEqual(pos.length, 1 + 12 * 24);
   assert.strictEqual(indices.length, 24 * 3 + 11 * 24 * 6);
   bad({ featherplayVisual: 1, name: "x", layers: [{ type: "feedback", mirror: 1, layers: [{ type: "clear" }] }] }, "mirror");
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "feedback", spin: 1, layers: [{ type: "clear" }] }] }, '"mirror"');
+  // spin turns the whole pattern around the centre: 90° counter-clockwise is -90 on the canvas
+  const ps = loadPreset({ featherplayVisual: 1, name: "x", layers: [{ type: "feedback", mirror: 3, spin: "pi/2", layers: [{ type: "clear" }] }] });
+  fake.setSurfaceLog([]);
+  const log2 = [];
+  ps.create({ w: 200, h: 100, scale: 1 }).draw(fake.Canvas(log2, "s"), frame);
+  const rot = log2.find((l) => l[1] === "rotate");
+  assert.ok(near(rot[2], -90) && rot[3] === 100 && rot[4] === 50);
   console.log("ok feedback mirror");
 }
 

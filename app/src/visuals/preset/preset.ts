@@ -124,7 +124,7 @@ function fadeLayer(r: Reader, o: Json, path: string): Layer {
 /** draws its own layers on a smaller surface that keeps the last frame, zoomed and turned */
 function feedbackLayer(r: Reader, o: Json, path: string, size: VisualSize, depth: number): Layer {
   if (depth > 0) throw new PresetError(path, "a feedback layer cannot be inside another one");
-  r.keys(o, path, ["type", "zoom", "rotate", "keep", "fade", "resolution", "warp", "mirror", "layers"]);
+  r.keys(o, path, ["type", "zoom", "rotate", "keep", "fade", "resolution", "warp", "mirror", "spin", "layers"]);
   const zoom = r.expr(o.zoom, `${path}.zoom`, [], 1);
   const rotate = r.expr(o.rotate, `${path}.rotate`, [], 0);
   const keep = r.expr(o.keep, `${path}.keep`, [], 0.93);
@@ -142,6 +142,8 @@ function feedbackLayer(r: Reader, o: Json, path: string, size: VisualSize, depth
   const inner: Ctx = { w: sw, h: sh, k };
   const warp = o.warp === undefined ? null : readWarp(r, o.warp, `${path}.warp`, sw, sh);
   const mirror = o.mirror === undefined ? null : kaleidoscope(Math.round(r.num(o.mirror, `${path}.mirror`, 6, 2, 16)), sw, sh);
+  if (o.spin !== undefined && !mirror) throw new PresetError(`${path}.spin`, 'only with "mirror"');
+  const spin = r.expr(o.spin, `${path}.spin`, [], 0);
   return {
     draw(c, f, s, ctx) {
       if (!surface) return;
@@ -166,7 +168,7 @@ function feedbackLayer(r: Reader, o: Json, path: string, size: VisualSize, depth
       for (const l of children) l.draw(g, f, s, inner);
       surface.flush();
       last = surface.makeImageSnapshot();
-      if (mirror) mirror(c, last, ctx);
+      if (mirror) mirror(c, last, ctx, spin(s));
       else c.drawImageRect(last, Skia.XYWHRect(0, 0, sw, sh), Skia.XYWHRect(0, 0, ctx.w, ctx.h), blit);
     },
   };
@@ -205,10 +207,17 @@ function kaleidoscope(n: number, sw: number, sh: number) {
       for (let a = 0; a < m; a++) idx.push(at(q, a), at(q + 1, a), at(q, a + 1), at(q, a + 1), at(q + 1, a), at(q + 1, a + 1));
     return { w, h, pos, tex, idx };
   };
-  return (c: SkCanvas, img: SkImage, ctx: Ctx) => {
+  /** `turn`: radians, the whole pattern turned around the centre (counter-clockwise) */
+  return (c: SkCanvas, img: SkImage, ctx: Ctx, turn: number) => {
     if (!mesh || mesh.w !== ctx.w || mesh.h !== ctx.h) mesh = build(ctx.w, ctx.h);
     paint.setShader(img.makeShaderOptions(TileMode.Mirror, TileMode.Mirror, FilterMode.Linear, MipmapMode.None));
-    c.drawVertices(Skia.MakeVertices(VertexMode.Triangles, mesh.pos, mesh.tex, undefined, mesh.idx), BlendMode.SrcOver, paint);
+    const verts = Skia.MakeVertices(VertexMode.Triangles, mesh.pos, mesh.tex, undefined, mesh.idx);
+    if (turn) {
+      c.save();
+      c.rotate((-turn * 180) / Math.PI, ctx.w / 2, ctx.h / 2);
+      c.drawVertices(verts, BlendMode.SrcOver, paint);
+      c.restore();
+    } else c.drawVertices(verts, BlendMode.SrcOver, paint);
   };
 }
 

@@ -188,6 +188,7 @@ Draws its own `layers` on a smaller surface that keeps the last frame; every fra
 | `resolution` | pixels on the surface's long side (64–1024, default 480) |
 | `warp` | bends the last picture point by point (see below) |
 | `mirror` | a kaleidoscope: 2–16 (see below) |
+| `spin` | with `mirror`: turns the whole pattern, radians counter-clockwise (expression, default 0) |
 | `layers` | the layers inside (no `feedback` inside a `feedback`) |
 
 #### `warp`: a grid that bends the picture (MilkDrop's per-vertex equations)
@@ -228,7 +229,7 @@ With `"mirror": n`, the layer shows one slice of its picture, repeated around th
 "y": "0.5 - sin(0.26) * 0.2 * min(w, h) / h"
 ```
 
-(0.26 radians is 15°, the middle of the slice for 6; y goes down the view, hence the minus.) Past the picture's edge, the picture is reflected, so the corners of a tall view show more of the pattern. The built-in "Kaleido" visual is made this way.
+(0.26 radians is 15°, the middle of the slice for 6; y goes down the view, hence the minus.) Past the picture's edge, the picture is reflected, so the corners of a tall view show more of the pattern. `spin` turns the pattern as a whole, like turning the tube: a variable that adds a little every frame (`"turn": { "add": "0.004 + energy*0.01" }`, then `"spin": "turn"`) turns it faster as the music gets louder. The built-in "Kaleido" visual is made this way.
 
 ### `perChannel`: one thing per channel
 

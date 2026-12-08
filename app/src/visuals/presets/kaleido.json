@@ -9,12 +9,14 @@
     "tune": { "kind": ["lead", "pad"] }
   },
   "vars": {
-    "drift": { "add": "0.01 + midAtt*0.03 + energy*0.02" }
+    "drift": { "add": "0.01 + midAtt*0.03 + energy*0.02" },
+    "turn": { "add": "0.003 + energy*0.008 + drumsHit*0.012" }
   },
   "layers": [
     {
       "type": "feedback",
       "mirror": 6,
+      "spin": "turn",
       "zoom": "1.006 + bassAtt*0.01",
       "rotate": "0.004 + midAtt*0.01",
       "keep": 0.86,
