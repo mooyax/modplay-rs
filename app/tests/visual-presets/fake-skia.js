@@ -19,6 +19,7 @@ function Canvas(log, tag) {
     drawImageRect: (img, s, d, p) => L("drawImageRect", img, s, d, p),
     drawPath: (path, p) => L("drawPath", path.ops, p),
     drawCircle: (x, y, r, p) => L("drawCircle", x, y, r, p),
+    drawVertices: (v, mode, p) => L("drawVertices", v, mode, p),
     drawText: (t, x, y, p, font) => L("drawText", t, x, y, p, font && font.size),
     saveLayer: (p) => L("saveLayer", p),
     save: () => L("save"), restore: () => L("restore"),
@@ -26,6 +27,8 @@ function Canvas(log, tag) {
   };
 }
 let surfaceLog = null, surfaceN = 0;
+// an image prints as its name in the logs
+const image = (name) => ({ toJSON: () => name, makeShaderOptions: (tx, ty, fm, mm) => ({ image: name, tx, ty, fm, mm }) });
 const Skia = {
   Paint,
   Color: (c) => c,
@@ -44,13 +47,14 @@ const Skia = {
       return {
         getCanvas: () => Canvas(quiet ? [] : log, tag),
         flush() {},
-        makeImageSnapshot: () => (quiet ? "sprite" : "img"),
+        makeImageSnapshot: () => image(quiet ? "sprite" : "img"),
       };
     },
   },
+  MakeVertices: (mode, positions, texs, colors, indices) => ({ mode, positions, texs, indices }),
   Path: { Make: () => { const ops = []; return { ops, moveTo: (x, y) => ops.push(["M", x, y]), lineTo: (x, y) => ops.push(["L", x, y]) }; } },
   // one family has katakana (so both the kana pool and the fallback are exercised by name)
   FontMgr: { System: () => ({ matchFamilyStyle: (fam) => ({ fam }) }) },
   Font: (tf, size) => ({ size, getGlyphIDs: () => [tf && tf.fam === "Hiragino Sans" ? 7 : 0] }),
 };
-module.exports = { Skia, BlendMode: { SrcOver: 3, Plus: 12, Screen: 14, Darken: 16, Lighten: 17, Difference: 22, Multiply: 24 }, TileMode: { Clamp: 0 }, PaintStyle: { Fill: 0, Stroke: 1 }, Canvas, setSurfaceLog: (l) => (surfaceLog = l) };
+module.exports = { Skia, BlendMode: { SrcOver: 3, Plus: 12, Screen: 14, Darken: 16, Lighten: 17, Difference: 22, Multiply: 24 }, TileMode: { Clamp: 0 }, FilterMode: { Nearest: 0, Linear: 1 }, MipmapMode: { None: 0 }, VertexMode: { Triangles: 0 }, PaintStyle: { Fill: 0, Stroke: 1 }, Canvas, setSurfaceLog: (l) => (surfaceLog = l) };

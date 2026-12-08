@@ -8,6 +8,6 @@ import type { VisualModule } from "./types";
 
 const preset = (id: string) => loadPreset(BUILTIN_PRESETS[id], { builtin: true });
 
-export const BUILTIN_VISUALS: VisualModule[] = ["copper", "milk", "bobs", "rain", "aurora"].map(preset);
+export const BUILTIN_VISUALS: VisualModule[] = ["copper", "milk", "bobs", "rain", "aurora", "swirl"].map(preset);
 export const allVisuals = (custom: VisualModule[]) => [...BUILTIN_VISUALS, ...custom];
 export const visualById = (id: string, custom: VisualModule[] = []) => allVisuals(custom).find((v) => v.id === id) ?? BUILTIN_VISUALS[0];

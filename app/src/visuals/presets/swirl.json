@@ -1,0 +1,42 @@
+{
+  "featherplayVisual": 1,
+  "id": "swirl",
+  "name": { "ja": "うず", "en": "Swirl" },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "groups": {
+    "drums": { "kind": "drums" }
+  },
+  "vars": {
+    "spin": { "add": "0.006 + energy*0.02" }
+  },
+  "layers": [
+    {
+      "type": "feedback",
+      "zoom": "1.01 + bassAtt*0.02",
+      "keep": 0.95,
+      "fade": 0.035,
+      "resolution": 480,
+      "warp": {
+        "grid": 20,
+        "rotate": "(0.025 + midAtt*0.03) * pow(1 - rad, 2)",
+        "zoom": "1 + (drumsAtt*0.6 + energy*0.2) * 0.06 * sin(rad*14 - time*7)",
+        "dx": "0.0015 * sin(y*11 + time*1.3)",
+        "dy": "0.0015 * cos(x*11 + time*1.1)"
+      },
+      "layers": [
+        {
+          "type": "perChannel",
+          "shape": "ring",
+          "radius": "0.1 + energy*0.1 + drumsHit*0.04",
+          "angle": "spin",
+          "amp": 0.6,
+          "alpha": "0.35 + vu*0.65",
+          "width": 2,
+          "color": "instrument"
+        },
+        { "type": "rings", "alpha": 0.25, "speed": 0.4 }
+      ]
+    }
+  ]
+}

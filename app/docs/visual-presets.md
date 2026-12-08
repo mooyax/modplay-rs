@@ -186,7 +186,37 @@ Draws its own `layers` on a smaller surface that keeps the last frame; every fra
 | `keep` | how much of the last picture stays, 0..1 (default 0.93) |
 | `fade` | black painted over each frame (default 0.06) |
 | `resolution` | pixels on the surface's long side (64–1024, default 480) |
+| `warp` | bends the last picture point by point (see below) |
 | `layers` | the layers inside (no `feedback` inside a `feedback`) |
+
+#### `warp`: a grid that bends the picture (MilkDrop's per-vertex equations)
+
+With `warp`, the last picture is drawn through a grid of points instead of being zoomed as a whole. Each point works out, from its own expressions, where its part of the picture comes from; between the points the picture stretches smoothly. Swirls, ripples and tunnels that grow stronger at the edge or the centre are made this way.
+
+| Field | Contents |
+|---|---|
+| `grid` | columns of the grid (2–48, default 24); the rows follow the shape of the view, so the cells are square |
+| `zoom` | zoom at this point, on top of the layer's `zoom` (expression, default 1) |
+| `rotate` | turn at this point in radians, added to the layer's `rotate` (expression, default 0) |
+| `dx`, `dy` | moves the picture at this point right / down, part of the width / height per frame (expressions, default 0) |
+
+These expressions can also use the point's own values:
+
+| Name | Contents |
+|---|---|
+| `x`, `y` | where the point is, 0..1 from the left / top |
+| `rad` | its distance from the centre, 0 (centre) .. 1 (corners) |
+| `ang` | its direction from the centre in radians (0 is right, π/2 is up) |
+
+```json
+"warp": {
+  "grid": 20,
+  "rotate": "(0.025 + midAtt*0.03) * pow(1 - rad, 2)",
+  "zoom": "1 + drumsAtt * 0.04 * sin(rad*14 - time*7)"
+}
+```
+
+The built-in "Swirl" visual is made this way: the centre turns fastest, and the drums send ripples out. Every point's expressions are calculated every frame, so a finer grid costs more: 20–24 columns are enough for most effects.
 
 ### `perChannel`: one thing per channel
 

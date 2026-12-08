@@ -3,7 +3,7 @@
 // the time, the overall level, each channel's level and notes, the song position. The heavy
 // work (feedback, sprites, 3-D points) is done by the layers here, so a preset only
 // describes, and loading one can never run code. See docs/visual-presets.md for the format.
-import { BlendMode, PaintStyle, Skia, TileMode, type SkCanvas, type SkImage } from "@shopify/react-native-skia";
+import { BlendMode, FilterMode, MipmapMode, PaintStyle, Skia, TileMode, VertexMode, type SkCanvas, type SkImage, type SkPoint } from "@shopify/react-native-skia";
 import { HEX, KANA, pickFont } from "../glyphs";
 import { KINDS } from "../kinds";
 import { insColor, type VisualFrame, type VisualModule, type VisualSize, type VisualState } from "../types";
@@ -15,7 +15,7 @@ export class PresetError extends Error {
   }
 }
 
-const LIMITS = { layers: 16, vars: 32, shapes: 16, lets: 16, points: 512 };
+const LIMITS = { layers: 16, vars: 32, shapes: 16, lets: 16, points: 512, grid: 48 };
 
 /** names every expression may use */
 const GLOBAL = ["time", "dt", "energy", "channels", "order", "row", "notes", "lowNote", "w", "h"];
@@ -29,6 +29,8 @@ const GLOBAL = ["time", "dt", "energy", "channels", "order", "row", "notes", "lo
 const MUSIC = ["bass", "mid", "treble", "bassAvg", "midAvg", "trebleAvg", "bassMax", "midMax", "trebleMax", "bassAtt", "midAtt", "trebleAtt", "rms", "peak"];
 /** added for the expressions of a channel (perChannel layers, and the per-point values of points) */
 const CHANNEL = ["i", "ch", "vu", "flash", "ins", "pitch"];
+/** added for the per-vertex expressions of a feedback layer's warp */
+const VERTEX = ["x", "y", "rad", "ang"];
 
 type Json = Record<string, unknown>;
 type Ctx = { w: number; h: number; k: number };
@@ -120,7 +122,7 @@ function fadeLayer(r: Reader, o: Json, path: string): Layer {
 /** draws its own layers on a smaller surface that keeps the last frame, zoomed and turned */
 function feedbackLayer(r: Reader, o: Json, path: string, size: VisualSize, depth: number): Layer {
   if (depth > 0) throw new PresetError(path, "a feedback layer cannot be inside another one");
-  r.keys(o, path, ["type", "zoom", "rotate", "keep", "fade", "resolution", "layers"]);
+  r.keys(o, path, ["type", "zoom", "rotate", "keep", "fade", "resolution", "warp", "layers"]);
   const zoom = r.expr(o.zoom, `${path}.zoom`, [], 1);
   const rotate = r.expr(o.rotate, `${path}.rotate`, [], 0);
   const keep = r.expr(o.keep, `${path}.keep`, [], 0.93);
@@ -136,11 +138,15 @@ function feedbackLayer(r: Reader, o: Json, path: string, size: VisualSize, depth
   fade.setColor(Skia.Color("#000000"));
   const blit = Skia.Paint();
   const inner: Ctx = { w: sw, h: sh, k };
+  const warp = o.warp === undefined ? null : readWarp(r, o.warp, `${path}.warp`, sw, sh);
   return {
     draw(c, f, s, ctx) {
       if (!surface) return;
       const g = surface.getCanvas();
-      if (last) {
+      if (last && warp) {
+        g.drawColor(Skia.Color("#000000"));
+        warp.draw(g, last, s, zoom(s), rotate(s), Math.min(1, Math.max(0, keep(s))));
+      } else if (last) {
         const z = zoom(s);
         g.save();
         g.translate(sw / 2, sh / 2);
@@ -158,6 +164,60 @@ function feedbackLayer(r: Reader, o: Json, path: string, size: VisualSize, depth
       surface.flush();
       last = surface.makeImageSnapshot();
       c.drawImageRect(last, Skia.XYWHRect(0, 0, sw, sh), Skia.XYWHRect(0, 0, ctx.w, ctx.h), blit);
+    },
+  };
+}
+
+/**
+ * A feedback layer's warp: the last frame drawn through a grid whose every point says where its
+ * picture comes from (MilkDrop's per-vertex equations). Each point's zoom and rotate apply on
+ * top of the layer's own, and dx / dy move the picture there (a fraction of the width / height
+ * per frame).
+ */
+function readWarp(r: Reader, v: unknown, path: string, sw: number, sh: number) {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) throw new PresetError(path, "expected an object");
+  const o = v as Json;
+  r.keys(o, path, ["grid", "dx", "dy", "zoom", "rotate"]);
+  const cols = Math.round(r.num(o.grid, `${path}.grid`, 24, 2, LIMITS.grid));
+  // square cells: the rows follow the shape of the picture
+  const rows = Math.max(2, Math.min(LIMITS.grid, Math.round((cols * sh) / sw)));
+  const dx = r.expr(o.dx, `${path}.dx`, VERTEX, 0);
+  const dy = r.expr(o.dy, `${path}.dy`, VERTEX, 0);
+  const vz = r.expr(o.zoom, `${path}.zoom`, VERTEX, 1);
+  const vr = r.expr(o.rotate, `${path}.rotate`, VERTEX, 0);
+  const pos: SkPoint[] = [];
+  const at: { x: number; y: number; rad: number; ang: number }[] = [];
+  const corner = Math.hypot(sw / 2, sh / 2);
+  for (let gy = 0; gy <= rows; gy++)
+    for (let gx = 0; gx <= cols; gx++) {
+      const x = gx / cols, y = gy / rows;
+      const px = x * sw, py = y * sh;
+      pos.push({ x: px, y: py });
+      at.push({ x, y, rad: Math.hypot(px - sw / 2, py - sh / 2) / corner, ang: Math.atan2(sh / 2 - py, px - sw / 2) });
+    }
+  const idx: number[] = [];
+  for (let gy = 0; gy < rows; gy++)
+    for (let gx = 0; gx < cols; gx++) {
+      const a = gy * (cols + 1) + gx, b = a + 1, c = a + cols + 1, d = c + 1;
+      idx.push(a, b, c, b, d, c);
+    }
+  const paint = Skia.Paint();
+  const tex: { x: number; y: number }[] = pos.map((p) => ({ x: p.x, y: p.y }));
+  const cx = sw / 2, cy = sh / 2;
+  return {
+    draw(g: SkCanvas, last: SkImage, s: Scope, zoom: number, rotate: number, keep: number) {
+      for (let i = 0; i < at.length; i++) {
+        const a = at[i];
+        s.x = a.x; s.y = a.y; s.rad = a.rad; s.ang = a.ang;
+        const z = zoom * vz(s) || 1;
+        const t = -(rotate + vr(s));
+        const ox = pos[i].x - cx, oy = pos[i].y - cy;
+        tex[i].x = cx + (ox * Math.cos(t) - oy * Math.sin(t)) / z - dx(s) * sw;
+        tex[i].y = cy + (ox * Math.sin(t) + oy * Math.cos(t)) / z - dy(s) * sh;
+      }
+      paint.setShader(last.makeShaderOptions(TileMode.Clamp, TileMode.Clamp, FilterMode.Linear, MipmapMode.None));
+      paint.setAlphaf(keep);
+      g.drawVertices(Skia.MakeVertices(VertexMode.Triangles, pos, tex, undefined, idx), BlendMode.SrcOver, paint);
     },
   };
 }

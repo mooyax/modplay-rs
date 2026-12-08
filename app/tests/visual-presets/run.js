@@ -117,6 +117,51 @@ bad({ featherplayVisual: 1, name: "x", vars: { time: {} }, layers: [{ type: "cle
   console.log("ok groups by kind");
 }
 
+// ---- feedback warp: a grid whose points say where their picture comes from
+{
+  const frame = { time: 0, scopes: [], rows: [], energy: 0, channels: [0], order: 0, row: 0, title: "", notes: [], vu: [0], instrument: [0] };
+  // the vertices drawn on the 2nd frame (the 1st has no last frame yet)
+  const verts = (warp, extra = {}) => {
+    const p = loadPreset({ featherplayVisual: 1, name: "x", layers: [{ type: "feedback", resolution: 200, warp, ...extra, layers: [{ type: "clear" }] }] });
+    const log = []; fake.setSurfaceLog(log);
+    const st = p.create({ w: 200, h: 100, scale: 1 });
+    const c = fake.Canvas([], "s");
+    st.draw(c, frame);
+    st.draw(c, frame);
+    const v = log.filter((l) => l[1] === "drawVertices");
+    assert.strictEqual(v.length, 1);
+    return v[0];
+  };
+  const near = (a, b) => Math.abs(a - b) < 1e-6;
+  // still: every point takes its own spot
+  let [, , v, , paint] = verts({ grid: 4 });
+  assert.strictEqual(v.positions.length, 5 * 3); // 4 columns, 2 rows (square cells on 200x100)
+  assert.strictEqual(v.indices.length, 4 * 2 * 6);
+  assert.ok(v.texs.every((t, i) => near(t.x, v.positions[i].x) && near(t.y, v.positions[i].y)));
+  assert.strictEqual(paint.shader.image, "img");
+  assert.strictEqual(paint.alpha, 0.93); // keep
+  // dx moves the picture right: each point takes from further left
+  [, , v] = verts({ grid: 4, dx: 0.1 });
+  assert.ok(v.texs.every((t, i) => near(t.x, v.positions[i].x - 20)));
+  // per-vertex zoom by distance: the centre stays, the corners take from further in
+  [, , v] = verts({ grid: 4, zoom: "1 + rad" });
+  const mid = v.positions.findIndex((q) => q.x === 100 && q.y === 50);
+  assert.ok(near(v.texs[mid].x, 100) && near(v.texs[mid].y, 50));
+  assert.ok(near(v.texs[0].x, 50) && near(v.texs[0].y, 25)); // corner: rad 1, zoom 2
+  // the layer's zoom applies on top, and x / y / ang work
+  [, , v] = verts({ grid: 4, dy: "x > 0.5 ? 0.1 : 0" }, { zoom: 2 });
+  assert.ok(near(v.texs[0].x, 50));
+  assert.ok(near(v.texs[v.positions.length - 1].y, 100 - 25 - 10));
+  [, , v] = verts({ grid: 4, rotate: "ang > 0 ? 0 : 0" });
+  const fb = (o) => ({ featherplayVisual: 1, name: "x", layers: [{ type: "feedback", layers: [{ type: "clear" }], ...o }] });
+  bad(fb({ warp: { grid: 100 } }), "warp.grid");
+  bad(fb({ warp: { wobble: 1 } }), "wobble");
+  bad(fb({ warp: 3 }), "warp: expected an object");
+  // the vertex names only exist in the warp
+  bad(fb({ zoom: "1 + rad" }), "layers[0].zoom");
+  console.log("ok feedback warp");
+}
+
 // ---- kinds from names (players without the core's guesses)
 {
   const { kindFromName, songKinds } = require(out("visuals/kinds.js"));
@@ -205,3 +250,18 @@ for (const [name, ts, file] of cases.filter((c) => c[0] === "aurora" || c[0] ===
   }
 }
 console.log("all ok");
+
+// ---- swirl: the feedback warp (a 24-column grid, 4 expressions per point) with kind groups
+{
+  const sw = loadPreset(P("swirl.json"), { builtin: true });
+  assert.strictEqual(sw.id, "swirl");
+  const log = [];
+  fake.setSurfaceLog(log);
+  const st3 = sw.create({ w: 390, h: 600, scale: 3 });
+  const c3 = fake.Canvas([], "x");
+  const t2 = process.hrtime.bigint();
+  fr.forEach((f) => st3.draw(c3, { ...f, kinds: f.instrument.map((_, i) => (i % 3 ? "lead" : "drums")) }));
+  const ms = Number(process.hrtime.bigint() - t2) / 1e6 / fr.length;
+  assert.strictEqual(log.filter((l) => l[1] === "drawVertices").length, fr.length - 1);
+  console.log(`swirl preset: ${ms.toFixed(3)} ms per frame (64 channels)`);
+}
