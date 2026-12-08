@@ -6,11 +6,13 @@
 #
 #   powershell -ExecutionPolicy Bypass -File .\eas-update.ps1 "what changed"              (preview builds)
 #   powershell -ExecutionPolicy Bypass -File .\eas-update.ps1 "what changed" production   (store / TestFlight builds)
-param([string]$Message = 'update', [string]$Channel = 'preview')
+#   powershell -ExecutionPolicy Bypass -File .\eas-update.ps1 "what changed" production android   (one platform only:
+#     android or ios; e.g. while the other one is in review)
+param([string]$Message = 'update', [string]$Channel = 'preview', [ValidateSet('all', 'android', 'ios')][string]$Platform = 'all')
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $here
 $env:EAS_NO_VCS = '1'
 # (--environment: which EAS environment variables to use; this app has none, so it only
 # matches the channel and stops the question)
-npx.cmd eas-cli update --channel $Channel --environment $Channel --message $Message
+npx.cmd eas-cli update --channel $Channel --environment $Channel --platform $Platform --message $Message
