@@ -349,6 +349,24 @@ For each note, particles start as each of the `bursts` says; they fall with grav
 | `life`, `alpha`, `radius` | particle expressions (`size`, `life` = 1 → 0): life lost per second, strength, radius |
 | `color` | colour (default `"instrument"`) |
 
+### `waveform`: the waveform as a line or a circle
+
+Draws the channels' waveforms (as the player sees them, 40 points each).
+
+| Field | Contents |
+|---|---|
+| `source` | `"mix"` (default): the channels added up into one wave; `"channels"`: one wave per channel |
+| `shape` | `"line"` (default) or `"circle"` |
+| `group` | only the channels of this group (a name from `groups`, e.g. the drums) |
+| `x`, `y` | the centre, 0..1 across / down (expressions; default 0.5; one band per channel with `"channels"`) |
+| `length`, `angle` | a line's length (part of the width, default 1) and its turn in radians (expressions; for a circle, `angle` turns where it starts) |
+| `radius` | a circle's radius, part of the view's short side (expression, default 0.25) |
+| `amp` | the wave's height: part of the short side for a line, part of the radius for a circle (expression) |
+| `alpha`, `width`, `color` | strength, line width (default 2), colour (`"#rrggbb"`, or `"instrument"`: with `"mix"`, the loudest channel's instrument) |
+| `flash` | with `"channels"`: how `flash` falls |
+
+With `"channels"`, the expressions can use the channel's values (`i`, `ch`, `vu`, `flash`, `ins`, `pitch`), as in `perChannel`. The built-in "Scope" visual is made of a faint wave per channel and the mixed wave, inside a `feedback` for an afterglow.
+
 ## Limits
 
 16 layers, 32 variables, 16 shapes, 16 `let`s, 512 points, 1000 characters per expression.

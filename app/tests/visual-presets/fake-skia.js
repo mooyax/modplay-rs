@@ -52,7 +52,7 @@ const Skia = {
     },
   },
   MakeVertices: (mode, positions, texs, colors, indices) => ({ mode, positions, texs, indices }),
-  Path: { Make: () => { const ops = []; return { ops, moveTo: (x, y) => ops.push(["M", x, y]), lineTo: (x, y) => ops.push(["L", x, y]) }; } },
+  Path: { Make: () => { const ops = []; return { ops, moveTo: (x, y) => ops.push(["M", x, y]), lineTo: (x, y) => ops.push(["L", x, y]), close: () => ops.push(["Z"]) }; } },
   // one family has katakana (so both the kana pool and the fallback are exercised by name)
   FontMgr: { System: () => ({ matchFamilyStyle: (fam) => ({ fam }) }) },
   Font: (tf, size) => ({ size, getGlyphIDs: () => [tf && tf.fam === "Hiragino Sans" ? 7 : 0] }),

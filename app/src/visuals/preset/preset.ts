@@ -43,6 +43,8 @@ type Layer = {
 // reading the JSON
 
 class Reader {
+  /** each group's test: does channel ch belong to it in this frame */
+  groups = new Map<string, (f: VisualFrame, ch: number) => boolean>();
   constructor(public names: string[]) {}
   obj(v: unknown, path: string): Json {
     if (!v || typeof v !== "object" || Array.isArray(v)) throw new PresetError(path, "expected an object");
@@ -309,6 +311,99 @@ function perChannelLayer(r: Reader, o: Json, path: string): Layer {
     };
   }
   throw new PresetError(`${path}.shape`, 'expected "bar" or "ring"');
+}
+
+/**
+ * The waveform as a line or a circle: the channels mixed into one ("mix"), or one per channel
+ * ("channels", whose expressions get the channel's values). "group" keeps only the channels of
+ * a group.
+ */
+function waveformLayer(r: Reader, o: Json, path: string): Layer {
+  r.keys(o, path, ["type", "source", "shape", "group", "x", "y", "length", "angle", "radius", "amp", "alpha", "width", "color", "flash"]);
+  const source = o.source ?? "mix";
+  if (source !== "mix" && source !== "channels") throw new PresetError(`${path}.source`, 'expected "mix" or "channels"');
+  const shape = o.shape ?? "line";
+  if (shape !== "line" && shape !== "circle") throw new PresetError(`${path}.shape`, 'expected "line" or "circle"');
+  let inGroup: ((f: VisualFrame, ch: number) => boolean) | null = null;
+  if (o.group !== undefined) {
+    if (typeof o.group !== "string" || !r.groups.has(o.group)) throw new PresetError(`${path}.group`, `expected the name of a group${r.groups.size ? ` (${[...r.groups.keys()].join(", ")})` : ' ("groups" has none)'}`);
+    inGroup = r.groups.get(o.group)!;
+  }
+  const per = source === "channels";
+  const ex = per ? CHANNEL : [];
+  if (!per && o.flash !== undefined) throw new PresetError(`${path}.flash`, 'only with "source": "channels"');
+  const x = r.expr(o.x, `${path}.x`, ex, 0.5);
+  const y = r.expr(o.y, `${path}.y`, ex, per && shape === "line" ? "(i + 0.5) / channels" : 0.5);
+  const length = r.expr(o.length, `${path}.length`, ex, 1);
+  const angle = r.expr(o.angle, `${path}.angle`, ex, 0);
+  const radius = r.expr(o.radius, `${path}.radius`, ex, 0.25);
+  const amp = r.expr(o.amp, `${path}.amp`, ex, per ? (shape === "line" ? "0.4 / channels" : 0.3) : shape === "line" ? 0.15 : 0.5);
+  const alpha = r.expr(o.alpha, `${path}.alpha`, ex, per ? "0.4 + vu*0.6" : 0.9);
+  const width = r.expr(o.width, `${path}.width`, ex, 2);
+  const color = r.color(o.color, `${path}.color`, per ? "instrument" : "#ffffff");
+  const flashes = flasher(readFlash(r, o.flash, `${path}.flash`, 0.9));
+  const lastPitch: number[] = [];
+  const stroke = Skia.Paint();
+  stroke.setStyle(PaintStyle.Stroke);
+  stroke.setAntiAlias(true);
+  const mix: number[] = [];
+  /** one wave (values -1..1) drawn with the expressions as they stand in `s` */
+  const drawWave = (c: SkCanvas, wave: number[], s: Scope, ctx: Ctx, ins: number) => {
+    const n = wave.length;
+    if (n < 2) return;
+    const cx = x(s) * ctx.w, cy = y(s) * ctx.h, a = angle(s), A = amp(s);
+    const short = Math.min(ctx.w, ctx.h);
+    const p = Skia.Path.Make();
+    if (shape === "line") {
+      const len = length(s) * ctx.w, ca = Math.cos(a), sa = Math.sin(a), h = A * short;
+      for (let j = 0; j < n; j++) {
+        const u = (j / (n - 1) - 0.5) * len, v = -wave[j] * h;
+        const px = cx + u * ca - v * sa, py = cy + u * sa + v * ca;
+        j ? p.lineTo(px, py) : p.moveTo(px, py);
+      }
+    } else {
+      const R = radius(s) * short;
+      // round: the last point meets the first
+      for (let j = 0; j <= n; j++) {
+        const k = j % n, t = a + (j / n) * Math.PI * 2, rr = R * (1 + wave[k] * A);
+        const px = cx + Math.cos(t) * rr, py = cy + Math.sin(t) * rr;
+        j ? p.lineTo(px, py) : p.moveTo(px, py);
+      }
+      p.close();
+    }
+    stroke.setStrokeWidth(width(s) * ctx.k);
+    stroke.setColor(Skia.Color(colorOf(color, ins)));
+    stroke.setAlphaf(Math.min(1, Math.max(0, alpha(s))));
+    c.drawPath(p, stroke);
+  };
+  return {
+    draw(c, f, s, ctx) {
+      f.notes.forEach((nt) => (lastPitch[nt.ch] = nt.pitch));
+      const fl = flashes(f);
+      const chs = f.channels.filter((ch) => f.scopes[ch] && (!inGroup || inGroup(f, ch)));
+      if (per) {
+        chs.forEach((ch, i) => {
+          s.i = i; s.ch = ch; s.vu = f.vu[ch] ?? 0; s.flash = fl[ch] ?? 0;
+          s.ins = f.instrument[ch] ?? 0; s.pitch = lastPitch[ch] ?? 0;
+          drawWave(c, f.scopes[ch], s, ctx, s.ins);
+        });
+        return;
+      }
+      if (!chs.length) return;
+      // the channels added up, kept in -1..1; coloured by the loudest channel's instrument
+      const n = Math.max(...chs.map((ch) => f.scopes[ch].length));
+      mix.length = n;
+      mix.fill(0);
+      let loud = chs[0];
+      for (const ch of chs) {
+        f.scopes[ch].forEach((v, j) => (mix[j] += v));
+        if ((f.vu[ch] ?? 0) > (f.vu[loud] ?? 0)) loud = ch;
+      }
+      const g = 1 / Math.sqrt(chs.length);
+      for (let j = 0; j < n; j++) mix[j] = Math.max(-1, Math.min(1, mix[j] * g));
+      drawWave(c, mix, s, ctx, f.instrument[loud] ?? 0);
+    },
+  };
 }
 
 type Shape = { lets: [string, Fn][]; x: Fn; y: Fn; z: Fn };
@@ -907,6 +1002,7 @@ function readLayer(r: Reader, o: Json, lp: string, size: VisualSize, depth: numb
       case "beams": return beamsLayer(r, o, lp);
       case "ribbon": return ribbonLayer(r, o, lp);
       case "sparks": return sparksLayer(r, o, lp);
+      case "waveform": return waveformLayer(r, o, lp);
       default: throw new PresetError(`${lp}.type`, `expected one of ${LAYER_TYPES.join(", ")}`);
     }
   }
@@ -995,6 +1091,11 @@ export function loadPreset(json: unknown, opts: { builtin?: boolean } = {}): Vis
     }
   }
   const reader = new Reader(names);
+  for (const g of groups)
+    reader.groups.set(g.name, (f, ch) => {
+      const i = f.instrument[ch] ?? 0;
+      return (!g.chs || g.chs.has(ch + 1)) && (!g.ins || g.ins.has(i)) && (!g.kinds || g.kinds.has(f.kinds?.[i - 1] ?? "other"));
+    });
   const build = (size: VisualSize) => readLayers(reader, o.layers, "layers", size, 0);
   build({ w: 400, h: 400, scale: 1 }); // every error now, not when it is first drawn
 

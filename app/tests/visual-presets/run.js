@@ -162,6 +162,50 @@ bad({ featherplayVisual: 1, name: "x", vars: { time: {} }, layers: [{ type: "cle
   console.log("ok feedback warp");
 }
 
+// ---- waveform: the channels' waves mixed into one, or one per channel, as a line or a circle
+{
+  const flat = (v) => Array(40).fill(v);
+  const frame = { time: 0, rows: [], energy: 0, order: 0, row: 0, title: "", notes: [], channels: [0, 1, 2], vu: [0.5, 0.2, 0.9], instrument: [1, 2, 3], kinds: ["drums", "bass", "lead"], scopes: [flat(0.5), flat(0.5), flat(-1)] };
+  const paths = (layer, groups) => {
+    const p = loadPreset({ featherplayVisual: 1, name: "x", ...(groups ? { groups } : {}), layers: [layer] });
+    const st = p.create({ w: 200, h: 100, scale: 1 });
+    const log = [];
+    st.draw(fake.Canvas(log, "s"), frame);
+    return log.filter((l) => l[1] === "drawPath").map((l) => ({ ops: l[2], paint: l[3] }));
+  };
+  const near = (a, b) => Math.abs(a - b) < 1e-6;
+  // mix of all: (0.5 + 0.5 - 1) / sqrt(3) = 0 -> a flat line across the middle
+  let w = paths({ type: "waveform" });
+  assert.strictEqual(w.length, 1);
+  assert.strictEqual(w[0].ops.length, 40);
+  assert.ok(w[0].ops.every((o) => near(o[2], 50)));
+  assert.ok(near(w[0].ops[0][1], 0) && near(w[0].ops[39][1], 200));
+  assert.strictEqual(w[0].paint.color, "#ffffff");
+  // only the drums and the bass: (0.5 + 0.5) / sqrt(2) up, amp 0.15 of the short side (100)
+  w = paths({ type: "waveform", group: "low" }, { low: { kind: ["drums", "bass"] } });
+  assert.ok(w[0].ops.every((o) => near(o[2], 50 - Math.SQRT1_2 * 15)));
+  // one line per channel, each in its own band, coloured by its instrument
+  w = paths({ type: "waveform", source: "channels" });
+  assert.strictEqual(w.length, 3);
+  assert.ok(near(w[2].ops[0][2], (2.5 / 3) * 100 + (0.4 / 3) * 100)); // channel 3: -1 -> down
+  assert.strictEqual(w[1].paint.color, "#F2B36B"); // instrument 2's colour
+  assert.ok(near(w[2].paint.alpha, 0.4 + 0.9 * 0.6));
+  // a circle: the mix is 0, so every point is on the radius (0.25 of 100), and it closes
+  w = paths({ type: "waveform", shape: "circle" });
+  assert.strictEqual(w[0].ops.length, 42);
+  assert.deepStrictEqual(w[0].ops[41], ["Z"]);
+  assert.ok(w[0].ops.slice(0, 41).every((o) => near(Math.hypot(o[1] - 100, o[2] - 50), 25)));
+  // a turned line: angle pi/2 runs it top to bottom
+  w = paths({ type: "waveform", angle: "pi/2", length: 0.5 });
+  assert.ok(near(w[0].ops[0][1], 100) && near(w[0].ops[0][2], 0) && near(w[0].ops[39][2], 100));
+  // channel values only with "channels"; a group must exist
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "waveform", alpha: "vu" }] }, "layers[0].alpha");
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "waveform", group: "drums" }] }, '"groups" has none');
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "waveform", source: "left" }] }, '"mix" or "channels"');
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "waveform", flash: { decay: 0.9 } }] }, '"source": "channels"');
+  console.log("ok waveform");
+}
+
 // ---- kinds from names (players without the core's guesses)
 {
   const { kindFromName, songKinds } = require(out("visuals/kinds.js"));
@@ -251,10 +295,10 @@ for (const [name, ts, file] of cases.filter((c) => c[0] === "aurora" || c[0] ===
 }
 console.log("all ok");
 
-// ---- swirl: the feedback warp (a 24-column grid, 4 expressions per point) with kind groups
-{
-  const sw = loadPreset(P("swirl.json"), { builtin: true });
-  assert.strictEqual(sw.id, "swirl");
+// ---- swirl (the feedback warp) and scope (waveform), with kind groups
+for (const id of ["swirl", "scope"]) {
+  const sw = loadPreset(P(`${id}.json`), { builtin: true });
+  assert.strictEqual(sw.id, id);
   const log = [];
   fake.setSurfaceLog(log);
   const st3 = sw.create({ w: 390, h: 600, scale: 3 });
@@ -262,6 +306,6 @@ console.log("all ok");
   const t2 = process.hrtime.bigint();
   fr.forEach((f) => st3.draw(c3, { ...f, kinds: f.instrument.map((_, i) => (i % 3 ? "lead" : "drums")) }));
   const ms = Number(process.hrtime.bigint() - t2) / 1e6 / fr.length;
-  assert.strictEqual(log.filter((l) => l[1] === "drawVertices").length, fr.length - 1);
-  console.log(`swirl preset: ${ms.toFixed(3)} ms per frame (64 channels)`);
+  if (id === "swirl") assert.strictEqual(log.filter((l) => l[1] === "drawVertices").length, fr.length - 1);
+  console.log(`${id} preset: ${ms.toFixed(3)} ms per frame (64 channels)`);
 }

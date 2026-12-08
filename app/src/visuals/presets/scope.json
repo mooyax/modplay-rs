@@ -1,0 +1,42 @@
+{
+  "featherplayVisual": 1,
+  "id": "scope",
+  "name": { "ja": "オシロ", "en": "Scope" },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "groups": {
+    "drums": { "kind": "drums" }
+  },
+  "layers": [
+    { "type": "gradient", "colors": ["#031510", "#000000"] },
+    {
+      "type": "feedback",
+      "zoom": "1.006 + bassAtt*0.012",
+      "keep": 0.86,
+      "fade": 0.08,
+      "resolution": 480,
+      "layers": [
+        {
+          "type": "waveform",
+          "source": "channels",
+          "alpha": "0.12 + vu*0.4",
+          "width": 1
+        },
+        {
+          "type": "waveform",
+          "amp": "0.16 + energy*0.12",
+          "width": "2 + drumsHit*3",
+          "color": "#4DFFA0",
+          "blend": "additive"
+        }
+      ]
+    },
+    {
+      "type": "waveform",
+      "amp": "0.16 + energy*0.12",
+      "width": 1.2,
+      "color": "#D8FFE9",
+      "alpha": 0.8
+    }
+  ]
+}
