@@ -10,9 +10,12 @@ import type { T } from "./i18n";
  * a view whose style has frame(theme). Drawn with views laid on whole device pixels, so the lines
  * stay sharp: light top-left, dark bottom-right (the other way round when recessed), an inner line
  * in the half colours, and corners cut in steps. `outer` is the colour behind the frame, which
- * shows in the cut corners; `square` keeps the corners (sheets at the screen's edge).
+ * shows in the cut corners; `square` keeps the corners (sheets at the screen's edge). Over a
+ * picture (<OverPicture>) the corners stay square too: no one colour could stand for what shows
+ * through a cut corner there.
  */
 export function BevelEdge({ theme: t, kind = "raised", outer, square }: { theme: Theme; kind?: "raised" | "recessed"; outer?: string; square?: boolean }) {
+  const overPicture = useContext(PictureBehind);
   const b = t.bevel;
   if (!b) return null;
   const a = AP;
@@ -27,7 +30,7 @@ export function BevelEdge({ theme: t, kind = "raised", outer, square }: { theme:
   const add = (st: ViewStyle, color?: string) => {
     if (color) parts.push(<View key={parts.length} style={[{ position: "absolute", backgroundColor: color }, st]} />);
   };
-  if (b.corner === "stepped" && !square) {
+  if (b.corner === "stepped" && !square && !overPicture) {
     // the outer line runs in a staircase round each corner: 2 pixels cut, then 1
     const bg = outer ?? t.bg;
     for (const y of ["top", "bottom"] as const)
@@ -68,6 +71,10 @@ export function BevelEdge({ theme: t, kind = "raised", outer, square }: { theme:
     </View>
   );
 }
+
+const PictureBehind = createContext(false);
+/** controls laid over a picture (the full-screen views): their bevels keep square corners */
+export const OverPicture = ({ children }: { children: ReactNode }) => <PictureBehind.Provider value={true}>{children}</PictureBehind.Provider>;
 
 /** a pressed label in a bevelled frame moves a pixel down-right, as on the Amiga */
 const sink = (t: Theme, down: boolean) => (t.bevel && down ? { transform: [{ translateX: AP }, { translateY: AP }] } : undefined);

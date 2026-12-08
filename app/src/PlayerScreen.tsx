@@ -14,7 +14,7 @@ import { Animated, AppState, Modal, Platform, PanResponder, Pressable, ScrollVie
 import Svg, { Line, Polyline } from "react-native-svg";
 import * as Modplay from "../modules/modplay/src";
 import { AP, INSTRUMENT_COLORS, MONO, frame } from "./theme";
-import { BevelEdge, Chip, Icon, IconButton, Panel, useApp } from "./ui";
+import { BevelEdge, Chip, Icon, IconButton, OverPicture, Panel, useApp } from "./ui";
 import type { Settings, Song, View as ViewKind } from "./store";
 import VisualView from "./visuals/VisualView";
 import { resolveLang } from "./i18n";
@@ -460,13 +460,15 @@ export default function PlayerScreen(p: Props) {
         onTouchStart={showControls}
         style={{ opacity: ctrlFade, position: "absolute", left: 0, right: 0, bottom: 0, paddingBottom: landscape ? 8 : 30, paddingHorizontal: landscape ? 36 : 8, backgroundColor: "rgba(0,0,0,0.45)" }}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 8, paddingTop: 8 }}>
-          {p.paused ? <IconButton name="play" label={t("play")} onPress={p.onPlay} size={44} primary /> : <IconButton name="pause" label={t("pause")} onPress={p.onPause} size={44} primary />}
-          <IconButton name="next" label={t("next")} onPress={p.onNext} size={40} />
-          <Text numberOfLines={1} style={{ flex: 1, color: "#fff", fontSize: 14, fontWeight: "700" }}>{info.title.trim() || p.song.file}</Text>
-          {back}
-        </View>
-        {choices}
+        <OverPicture>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 8, paddingTop: 8 }}>
+            {p.paused ? <IconButton name="play" label={t("play")} onPress={p.onPlay} size={44} primary /> : <IconButton name="pause" label={t("pause")} onPress={p.onPause} size={44} primary />}
+            <IconButton name="next" label={t("next")} onPress={p.onNext} size={40} />
+            <Text numberOfLines={1} style={{ flex: 1, color: "#fff", fontSize: 14, fontWeight: "700" }}>{info.title.trim() || p.song.file}</Text>
+            {back}
+          </View>
+          {choices}
+        </OverPicture>
       </Animated.View>
     );
   const closeChip = <Chip label={t("close")} on={false} onPress={() => setFull(false)} />;
