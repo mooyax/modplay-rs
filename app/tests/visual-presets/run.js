@@ -206,6 +206,48 @@ bad({ featherplayVisual: 1, name: "x", vars: { time: {} }, layers: [{ type: "cle
   console.log("ok waveform");
 }
 
+// ---- shape: polygons and stars moved by expressions
+{
+  const frame = { time: 0, rows: [], energy: 0.5, order: 0, row: 0, title: "", notes: [], channels: [0], vu: [0], instrument: [1], scopes: [] };
+  const paths = (layer) => {
+    const p = loadPreset({ featherplayVisual: 1, name: "x", layers: [layer] });
+    const st = p.create({ w: 200, h: 100, scale: 1 });
+    const log = [];
+    st.draw(fake.Canvas(log, "s"), frame);
+    return log.filter((l) => l[1] === "drawPath").map((l) => ({ ops: l[2], paint: l[3] }));
+  };
+  const near = (a, b) => Math.abs(a - b) < 1e-6;
+  // a square (default), radius 0.1 of 100, its first corner straight up from the centre
+  let w = paths({ type: "shape" });
+  assert.strictEqual(w.length, 1);
+  assert.strictEqual(w[0].ops.length, 5);
+  assert.deepStrictEqual(w[0].ops[4], ["Z"]);
+  assert.ok(near(w[0].ops[0][1], 100) && near(w[0].ops[0][2], 40));
+  assert.strictEqual(w[0].paint.color, "#ffffff");
+  assert.strictEqual(w[0].paint.alpha, 0.5);
+  // copies: i and n; a 5-pointed star has 10 corners, every other one at the inner radius
+  w = paths({ type: "shape", count: 3, sides: 5, inner: 0.5, x: "(i + 0.5) / n", radius: 0.2 });
+  assert.strictEqual(w.length, 3);
+  assert.strictEqual(w[2].ops.length, 11);
+  assert.ok(near(Math.hypot(w[2].ops[1][1] - 2.5 / 3 * 200, w[2].ops[1][2] - 50), 10));
+  // a gradient to the edge, and a border on top
+  w = paths({ type: "shape", color: "#ff0000", edge: "#000000", border: "#00ff00", width: 3 });
+  assert.strictEqual(w.length, 2);
+  assert.deepStrictEqual(w[0].paint.shader.rad[2], ["#ff0000", "#000000"]);
+  assert.strictEqual(w[1].paint.color, "#00ff00");
+  assert.strictEqual(w[1].paint.width, 3);
+  // hue: 0 is red, 1/3 green
+  assert.strictEqual(paths({ type: "shape", hue: 0 })[0].paint.color, "#f04242");
+  assert.strictEqual(paths({ type: "shape", hue: "1/3" })[0].paint.color, "#42f042");
+  // nothing drawn when the radius or the alpha is 0; sides are kept in 3..64
+  assert.strictEqual(paths({ type: "shape", radius: 0 }).length, 0);
+  assert.strictEqual(paths({ type: "shape", alpha: 0 }).length, 0);
+  assert.strictEqual(paths({ type: "shape", sides: 1000 })[0].ops.length, 65);
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "shape", count: 100 }] }, "count");
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "shape", color: "instrument" }] }, "layers[0].color");
+  console.log("ok shape");
+}
+
 // ---- kinds from names (players without the core's guesses)
 {
   const { kindFromName, songKinds } = require(out("visuals/kinds.js"));
@@ -296,7 +338,7 @@ for (const [name, ts, file] of cases.filter((c) => c[0] === "aurora" || c[0] ===
 console.log("all ok");
 
 // ---- swirl (the feedback warp) and scope (waveform), with kind groups
-for (const id of ["swirl", "scope"]) {
+for (const id of ["swirl", "scope", "kaleido"]) {
   const sw = loadPreset(P(`${id}.json`), { builtin: true });
   assert.strictEqual(sw.id, id);
   const log = [];

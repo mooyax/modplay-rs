@@ -15,7 +15,7 @@ export class PresetError extends Error {
   }
 }
 
-const LIMITS = { layers: 16, vars: 32, shapes: 16, lets: 16, points: 512, grid: 48 };
+const LIMITS = { layers: 16, vars: 32, shapes: 16, lets: 16, points: 512, grid: 48, copies: 64 };
 
 /** names every expression may use */
 const GLOBAL = ["time", "dt", "energy", "channels", "order", "row", "notes", "lowNote", "w", "h"];
@@ -402,6 +402,93 @@ function waveformLayer(r: Reader, o: Json, path: string): Layer {
       const g = 1 / Math.sqrt(chs.length);
       for (let j = 0; j < n; j++) mix[j] = Math.max(-1, Math.min(1, mix[j] * g));
       drawWave(c, mix, s, ctx, f.instrument[loud] ?? 0);
+    },
+  };
+}
+
+/** "#rrggbb" for a hue (turns: 0 red, 1/3 green, 2/3 blue; wraps around) */
+function hueHex(h: number, sat = 0.85, light = 0.6): string {
+  const hh = (((h % 1) + 1) % 1) * 6;
+  const c = (1 - Math.abs(2 * light - 1)) * sat, x = c * (1 - Math.abs((hh % 2) - 1)), m = light - c / 2;
+  const [r, g, b] = hh < 1 ? [c, x, 0] : hh < 2 ? [x, c, 0] : hh < 3 ? [0, c, x] : hh < 4 ? [0, x, c] : hh < 5 ? [x, 0, c] : [c, 0, x];
+  const to = (v: number) => Math.round((v + m) * 255).toString(16).padStart(2, "0");
+  return `#${to(r)}${to(g)}${to(b)}`;
+}
+
+/**
+ * Polygons and stars moved by expressions (MilkDrop's custom shapes). "count" copies, whose
+ * expressions get i (0 .. n-1) and n. Filled with a colour, or a gradient from the centre to
+ * "edge"; "border" draws the outline.
+ */
+function shapeLayer(r: Reader, o: Json, path: string): Layer {
+  r.keys(o, path, ["type", "count", "sides", "x", "y", "radius", "angle", "inner", "color", "edge", "alpha", "hue", "border", "borderAlpha", "width"]);
+  const N = Math.round(r.num(o.count, `${path}.count`, 1, 1, LIMITS.copies));
+  const SHAPE = ["i", "n"];
+  const sides = r.expr(o.sides, `${path}.sides`, SHAPE, 4);
+  const x = r.expr(o.x, `${path}.x`, SHAPE, 0.5);
+  const y = r.expr(o.y, `${path}.y`, SHAPE, 0.5);
+  const radius = r.expr(o.radius, `${path}.radius`, SHAPE, 0.1);
+  const angle = r.expr(o.angle, `${path}.angle`, SHAPE, 0);
+  const inner = r.expr(o.inner, `${path}.inner`, SHAPE, 1);
+  const alpha = r.expr(o.alpha, `${path}.alpha`, SHAPE, 0.5);
+  const hex = (v: unknown, p: string, d: string | null) => {
+    if (v === undefined) return d;
+    if (typeof v === "string" && /^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(v)) return v;
+    throw new PresetError(p, 'expected a colour like "#22d36b"');
+  };
+  const color = hex(o.color, `${path}.color`, "#ffffff")!;
+  const edge = hex(o.edge, `${path}.edge`, null);
+  const border = hex(o.border, `${path}.border`, null);
+  const hue = o.hue === undefined ? null : r.expr(o.hue, `${path}.hue`, SHAPE);
+  const borderAlpha = r.expr(o.borderAlpha, `${path}.borderAlpha`, SHAPE, 1);
+  const width = r.expr(o.width, `${path}.width`, SHAPE, 2);
+  const fill = Skia.Paint();
+  fill.setAntiAlias(true);
+  const stroke = Skia.Paint();
+  stroke.setStyle(PaintStyle.Stroke);
+  stroke.setAntiAlias(true);
+  return {
+    draw(c, f, s, ctx) {
+      s.n = N;
+      const short = Math.min(ctx.w, ctx.h);
+      for (let i = 0; i < N; i++) {
+        s.i = i;
+        const k = Math.round(Math.min(64, Math.max(3, sides(s))));
+        const cx = x(s) * ctx.w, cy = y(s) * ctx.h, R = radius(s) * short, a0 = angle(s);
+        if (!(R > 0)) continue;
+        const ir = Math.min(1, Math.max(0, inner(s)));
+        const star = ir < 1;
+        const m = star ? k * 2 : k;
+        const p = Skia.Path.Make();
+        for (let j = 0; j < m; j++) {
+          // the first corner points up
+          const t = a0 - Math.PI / 2 + (j / m) * Math.PI * 2, rr = star && j % 2 ? R * ir : R;
+          const px = cx + Math.cos(t) * rr, py = cy + Math.sin(t) * rr;
+          j ? p.lineTo(px, py) : p.moveTo(px, py);
+        }
+        p.close();
+        const h = hue ? hue(s) : 0;
+        const main = hue ? hueHex(h) : color;
+        const fa = Math.min(1, Math.max(0, alpha(s)));
+        if (fa > 0) {
+          if (edge) {
+            fill.setColor(Skia.Color("#ffffff"));
+            fill.setShader(Skia.Shader.MakeRadialGradient({ x: cx, y: cy }, R, [Skia.Color(main), Skia.Color(hue ? hueHex(h + 0.15, 0.85, 0.35) : edge)], null, TileMode.Clamp));
+          } else {
+            fill.setShader(null);
+            fill.setColor(Skia.Color(main));
+          }
+          fill.setAlphaf(fa);
+          c.drawPath(p, fill);
+        }
+        const ba = Math.min(1, Math.max(0, borderAlpha(s)));
+        if (border && ba > 0) {
+          stroke.setColor(Skia.Color(hue ? hueHex(h, 0.6, 0.8) : border));
+          stroke.setAlphaf(ba);
+          stroke.setStrokeWidth(width(s) * ctx.k);
+          c.drawPath(p, stroke);
+        }
+      }
     },
   };
 }
@@ -1003,6 +1090,7 @@ function readLayer(r: Reader, o: Json, lp: string, size: VisualSize, depth: numb
       case "ribbon": return ribbonLayer(r, o, lp);
       case "sparks": return sparksLayer(r, o, lp);
       case "waveform": return waveformLayer(r, o, lp);
+      case "shape": return shapeLayer(r, o, lp);
       default: throw new PresetError(`${lp}.type`, `expected one of ${LAYER_TYPES.join(", ")}`);
     }
   }

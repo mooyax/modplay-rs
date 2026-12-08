@@ -1,0 +1,54 @@
+{
+  "featherplayVisual": 1,
+  "id": "kaleido",
+  "name": { "ja": "万華鏡", "en": "Kaleido" },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "groups": {
+    "drums": { "kind": "drums" },
+    "tune": { "kind": ["lead", "pad"] }
+  },
+  "vars": {
+    "spin": { "add": "0.004 + midAtt*0.02 + energy*0.01" }
+  },
+  "layers": [
+    {
+      "type": "feedback",
+      "zoom": "0.985 - bassAtt*0.01",
+      "rotate": "0.012",
+      "keep": 0.9,
+      "fade": 0.05,
+      "resolution": 480,
+      "layers": [
+        {
+          "type": "shape",
+          "count": 6,
+          "sides": 5,
+          "inner": 0.45,
+          "x": "0.5 + cos(spin + i/n*2*pi) * (0.24 + bassAtt*0.08) * min(w, h) / w",
+          "y": "0.5 + sin(spin + i/n*2*pi) * (0.24 + bassAtt*0.08) * min(w, h) / h",
+          "radius": "0.035 + max(tuneAtt, energy*0.5)*0.06",
+          "angle": "spin*3",
+          "hue": "time*0.05 + i/n",
+          "edge": "#000000",
+          "alpha": "0.3 + tuneHit*0.5",
+          "border": "#ffffff",
+          "borderAlpha": 0.5,
+          "width": 1.5,
+          "blend": "additive"
+        },
+        {
+          "type": "shape",
+          "sides": 8,
+          "inner": 0.55,
+          "radius": "0.05 + max(drumsAtt, energy*0.4)*0.12",
+          "angle": "-spin*2",
+          "hue": "time*0.05 + 0.5",
+          "edge": "#000000",
+          "alpha": "0.25 + drumsHit*0.6",
+          "blend": "additive"
+        }
+      ]
+    }
+  ]
+}

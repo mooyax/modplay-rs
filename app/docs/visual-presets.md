@@ -367,6 +367,33 @@ Draws the channels' waveforms (as the player sees them, 40 points each).
 
 With `"channels"`, the expressions can use the channel's values (`i`, `ch`, `vu`, `flash`, `ins`, `pitch`), as in `perChannel`. The built-in "Scope" visual is made of a faint wave per channel and the mixed wave, inside a `feedback` for an afterglow.
 
+### `shape`: polygons and stars moved by expressions
+
+Draws polygons (or stars) whose every value is an expression, like MilkDrop's custom shapes. `count` copies are drawn; their expressions also get `i` (0 .. `n`-1) and `n` (the count), to spread them out.
+
+| Field | Contents |
+|---|---|
+| `count` | how many (1–64, default 1) |
+| `sides` | corners (expression, kept in 3..64, default 4; many sides make a circle) |
+| `inner` | below 1, a star: every other corner at this part of the radius (expression, default 1) |
+| `x`, `y` | the centre, 0..1 across / down (expressions, default 0.5) |
+| `radius` | part of the view's short side (expression, default 0.1) |
+| `angle` | turn in radians; at 0 a corner points up (expression) |
+| `color` | fill colour (`"#rrggbb"`, default white) |
+| `edge` | with it, the fill fades from `color` at the centre to `edge` at the corners |
+| `alpha` | fill strength (expression, default 0.5; 0 draws no fill) |
+| `hue` | instead of `color`: a hue (expression, in turns: 0 red, 1/3 green, 2/3 blue, wrapping around); with `edge`, the edge becomes a darker neighbour hue, and the border a lighter one |
+| `border`, `borderAlpha`, `width` | outline colour (none without it), its strength (expression, default 1) and width (expression, default 2) |
+
+```json
+{ "type": "shape", "count": 6, "sides": 5, "inner": 0.45,
+  "x": "0.5 + cos(i/n*2*pi + time) * 0.25 * min(w, h) / w",
+  "y": "0.5 + sin(i/n*2*pi + time) * 0.25 * min(w, h) / h",
+  "radius": "0.04 + bassAtt*0.05", "hue": "time*0.05 + i/n", "edge": "#000000" }
+```
+
+`min(w, h) / w` keeps the ring round on a view that is not square. The built-in "Kaleido" visual is made this way.
+
 ## Limits
 
-16 layers, 32 variables, 16 shapes, 16 `let`s, 512 points, 1000 characters per expression.
+16 layers, 32 variables, 16 shapes and 512 points in a `points` layer, 16 `let`s, 64 copies in a `shape` layer, 48 columns in a `warp` grid, 1000 characters per expression.
