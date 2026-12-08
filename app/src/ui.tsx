@@ -2,8 +2,75 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import Svg, { Path, Text as SvgText } from "react-native-svg";
 import { Modal, Pressable, StyleSheet, Text, TextInput, View, type ViewStyle } from "react-native";
-import { frame, type Theme } from "./theme";
+import { AP, bevelWidth, frame, type Theme } from "./theme";
 import type { T } from "./i18n";
+
+/**
+ * The bevelled edge of a frame, in a theme with `bevel` (nothing in other themes): put it last in
+ * a view whose style has frame(theme). Drawn with views laid on whole device pixels, so the lines
+ * stay sharp: light top-left, dark bottom-right (the other way round when recessed), an inner line
+ * in the half colours, and corners cut in steps. `outer` is the colour behind the frame, which
+ * shows in the cut corners; `square` keeps the corners (sheets at the screen's edge).
+ */
+export function BevelEdge({ theme: t, kind = "raised", outer, square }: { theme: Theme; kind?: "raised" | "recessed"; outer?: string; square?: boolean }) {
+  const b = t.bevel;
+  if (!b) return null;
+  const a = AP;
+  const w = bevelWidth(t);
+  const half = !!(b.halfLight && b.halfDark);
+  const up = kind === "raised";
+  const L = up ? b.light : b.dark;
+  const D = up ? b.dark : b.light;
+  const HL = up ? b.halfLight : b.halfDark;
+  const HD = up ? b.halfDark : b.halfLight;
+  const parts: ReactNode[] = [];
+  const add = (st: ViewStyle, color?: string) => {
+    if (color) parts.push(<View key={parts.length} style={[{ position: "absolute", backgroundColor: color }, st]} />);
+  };
+  if (b.corner === "stepped" && !square) {
+    // the outer line runs in a staircase round each corner: 2 pixels cut, then 1
+    const bg = outer ?? t.bg;
+    for (const y of ["top", "bottom"] as const)
+      for (const x of ["left", "right"] as const) {
+        add({ [y]: 0, [x]: 0, width: 2 * a, height: a }, bg);
+        add({ [y]: a, [x]: 0, width: a, height: a }, bg);
+      }
+    add({ top: 0, left: 2 * a, right: 2 * a, height: a }, L);
+    add({ left: 0, top: 2 * a, bottom: 2 * a, width: a }, L);
+    add({ bottom: 0, left: 2 * a, right: 2 * a, height: a }, D);
+    add({ right: 0, top: 2 * a, bottom: 2 * a, width: a }, D);
+    add({ top: a, left: a, width: a, height: a }, L);
+    add({ bottom: a, right: a, width: a, height: a }, D);
+    add({ top: a, right: a, width: a, height: a }, b.halfDark ?? D);
+    add({ bottom: a, left: a, width: a, height: a }, b.halfDark ?? D);
+    if (half) {
+      add({ top: a, left: 2 * a, right: 2 * a, height: a }, HL);
+      add({ left: a, top: 2 * a, bottom: 2 * a, width: a }, HL);
+      add({ bottom: a, left: 2 * a, right: 2 * a, height: a }, HD);
+      add({ right: a, top: 2 * a, bottom: 2 * a, width: a }, HD);
+    }
+  } else {
+    // square corners: the dark lines own the top-right and bottom-left corners
+    add({ top: 0, left: 0, right: a, height: a }, L);
+    add({ top: 0, left: 0, bottom: a, width: a }, L);
+    add({ bottom: 0, left: 0, right: 0, height: a }, D);
+    add({ top: 0, right: 0, bottom: 0, width: a }, D);
+    if (half) {
+      add({ top: a, left: a, right: 2 * a, height: a }, HL);
+      add({ top: a, left: a, bottom: 2 * a, width: a }, HL);
+      add({ bottom: a, left: a, right: a, height: a }, HD);
+      add({ top: a, right: a, bottom: a, width: a }, HD);
+    }
+  }
+  return (
+    <View pointerEvents="none" style={{ position: "absolute", top: -w, left: -w, right: -w, bottom: -w }}>
+      {parts}
+    </View>
+  );
+}
+
+/** a pressed label in a bevelled frame moves a pixel down-right, as on the Amiga */
+const sink = (t: Theme, down: boolean) => (t.bevel && down ? { transform: [{ translateX: AP }, { translateY: AP }] } : undefined);
 
 export const Ctx = createContext<{ theme: Theme; t: T }>(null as any);
 export const useApp = () => useContext(Ctx);
@@ -148,26 +215,37 @@ export function IconButton({
   disabled?: boolean;
 }) {
   const { theme } = useApp();
+  const bev = !!theme.bevel;
+  const edge = !dim && (bev || !primary);
   const bg = primary ? theme.acc : dim ? "transparent" : theme.panel;
-  const fg = primary ? theme.onAcc : dim ? theme.dim : theme.text;
+  // bevelled themes show a disabled button by its faint icon (the frame stays), not by fading it all
+  const fg = bev && disabled && !primary ? theme.faint : primary ? theme.onAcc : dim ? theme.dim : theme.text;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled }}
       onPress={onPress}
       disabled={disabled}
       style={({ pressed }) => ({
         width: size,
         height: size,
         borderRadius: theme.radius ? size / 2 : 0,
-        backgroundColor: bg,
-        ...(dim || (primary && !theme.bevel) ? { borderWidth: 0 } : frame(theme, pressed ? "recessed" : "raised")),
+        backgroundColor: bev && pressed && !primary && !dim ? theme.panel2 : bg,
+        ...(edge ? frame(theme) : { borderWidth: 0 }),
         alignItems: "center",
         justifyContent: "center",
-        opacity: disabled ? 0.35 : pressed ? 0.7 : 1,
+        opacity: bev && !dim ? (disabled && primary ? 0.5 : 1) : disabled ? 0.35 : pressed ? 0.7 : 1,
       })}
     >
-      <Icon name={name} size={size * 0.45} color={fg} />
+      {({ pressed }) => (
+        <>
+          <View style={sink(theme, pressed)}>
+            <Icon name={name} size={size * 0.45} color={fg} />
+          </View>
+          {edge && <BevelEdge theme={theme} kind={pressed ? "recessed" : "raised"} />}
+        </>
+      )}
     </Pressable>
   );
 }
@@ -181,23 +259,54 @@ export function Chip({ label, on, onPress, onLongPress, disabled }: { label: str
       onPress={onPress}
       onLongPress={onLongPress}
       disabled={disabled}
-      style={{
+      style={({ pressed }) => ({
         height: 32,
         paddingHorizontal: 12,
         borderRadius: theme.radius ? 16 : 0,
-        ...(theme.bevel ? frame(theme, on ? "recessed" : "raised") : { borderWidth: 1, borderColor: on ? theme.acc : theme.faint }),
-        backgroundColor: on ? theme.chipOn : theme.bevel ? theme.panel : "transparent",
+        ...(theme.bevel ? frame(theme) : { borderWidth: 1, borderColor: on ? theme.acc : theme.faint }),
+        backgroundColor: on ? theme.chipOn : theme.bevel ? (pressed ? theme.panel2 : theme.panel) : "transparent",
         justifyContent: "center",
-        opacity: disabled ? 0.35 : 1,
-      }}
+        opacity: disabled && !theme.bevel ? 0.35 : 1,
+      })}
     >
-      <Text style={{ color: on ? theme.text : theme.dim, fontSize: 13 }}>{label}</Text>
+      {({ pressed }) => (
+        <>
+          <Text style={[{ color: theme.bevel && disabled ? theme.faint : on ? theme.text : theme.dim, fontSize: 13 }, sink(theme, pressed || on)]}>{label}</Text>
+          <BevelEdge theme={theme} kind={on || pressed ? "recessed" : "raised"} />
+        </>
+      )}
     </Pressable>
   );
 }
 
 export function Segmented<V extends string | number>({ options, value, onChange }: { options: { v: V; label: string }[]; value: V; onChange: (v: V) => void }) {
   const { theme } = useApp();
+  if (theme.bevel)
+    // MUI: a recessed well of raised buttons; the chosen one is pressed in
+    return (
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 2, padding: 2, backgroundColor: theme.panel2, ...frame(theme) }}>
+        {options.map((o) => {
+          const on = o.v === value;
+          return (
+            <Pressable
+              key={String(o.v)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              onPress={() => onChange(o.v)}
+              style={({ pressed }) => ({ minHeight: 32, paddingHorizontal: 10, justifyContent: "center", backgroundColor: on ? theme.chipOn : pressed ? theme.panel2 : theme.panel, ...frame(theme) })}
+            >
+              {({ pressed }) => (
+                <>
+                  <Text style={[{ color: on ? theme.text : theme.dim, fontSize: 12 }, sink(theme, on || pressed)]}>{o.label}</Text>
+                  <BevelEdge theme={theme} kind={on || pressed ? "recessed" : "raised"} outer={theme.panel2} />
+                </>
+              )}
+            </Pressable>
+          );
+        })}
+        <BevelEdge theme={theme} kind="recessed" outer={theme.panel} />
+      </View>
+    );
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", backgroundColor: theme.patBg, borderRadius: theme.radius ? 9 : 0, padding: 2 }}>
       {options.map((o) => {
@@ -220,7 +329,12 @@ export function Segmented<V extends string | number>({ options, value, onChange 
 
 export function Panel({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   const { theme } = useApp();
-  return <View style={[{ backgroundColor: theme.panel, borderRadius: theme.radius + 2, ...frame(theme) }, style]}>{children}</View>;
+  return (
+    <View style={[{ backgroundColor: theme.panel, borderRadius: theme.radius ? theme.radius + 2 : 0, ...frame(theme) }, style]}>
+      {children}
+      <BevelEdge theme={theme} />
+    </View>
+  );
 }
 
 export const styles = StyleSheet.create({
@@ -240,6 +354,7 @@ export function Sheet({ title, children, onClose }: { title?: string; children: 
           </Text>
         ) : null}
         {children}
+        <BevelEdge theme={theme} square />
       </View>
     </Modal>
   );
@@ -247,13 +362,26 @@ export function Sheet({ title, children, onClose }: { title?: string; children: 
 
 export function SheetButton({ label, onPress, danger, on }: { label: string; onPress: () => void; danger?: boolean; on?: boolean }) {
   const { theme } = useApp();
+  const bev = !!theme.bevel;
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 14, justifyContent: "center", borderRadius: theme.radius, backgroundColor: on ? theme.chipOn : pressed ? theme.panel2 : theme.patBg })}
+      style={({ pressed }) => ({
+        minHeight: 48,
+        paddingHorizontal: 14,
+        justifyContent: "center",
+        borderRadius: theme.radius,
+        backgroundColor: on ? theme.chipOn : pressed ? theme.panel2 : bev ? theme.panel : theme.patBg,
+        ...(bev ? frame(theme) : null),
+      })}
     >
-      <Text style={{ color: danger ? "#FF8A80" : theme.text, fontSize: 15 }}>{label}</Text>
+      {({ pressed }) => (
+        <>
+          <Text style={[{ color: danger ? (bev ? "#A0201A" : "#FF8A80") : theme.text, fontSize: 15 }, sink(theme, pressed || !!on)]}>{label}</Text>
+          <BevelEdge theme={theme} kind={pressed || on ? "recessed" : "raised"} outer={theme.panel} />
+        </>
+      )}
     </Pressable>
   );
 }
@@ -267,15 +395,25 @@ export function NameInput({ title, initial, onDone, onClose }: { title: string; 
   };
   return (
     <Sheet title={title} onClose={onClose}>
-      <TextInput
-        autoFocus
-        value={v}
-        onChangeText={setV}
-        onSubmitEditing={ok}
-        returnKeyType="done"
-        accessibilityLabel={title}
-        style={{ minHeight: 46, paddingHorizontal: 12, borderRadius: theme.radius, borderWidth: 1, borderColor: theme.faint, color: theme.text, fontSize: 16, backgroundColor: theme.patBg }}
-      />
+      <View style={theme.bevel ? { backgroundColor: theme.patBg, ...frame(theme) } : undefined}>
+        <TextInput
+          autoFocus
+          value={v}
+          onChangeText={setV}
+          onSubmitEditing={ok}
+          returnKeyType="done"
+          accessibilityLabel={title}
+          style={{
+            minHeight: 46,
+            paddingHorizontal: 12,
+            borderRadius: theme.radius,
+            color: theme.text,
+            fontSize: 16,
+            ...(theme.bevel ? { borderWidth: 0, backgroundColor: "transparent" } : { borderWidth: 1, borderColor: theme.faint, backgroundColor: theme.patBg }),
+          }}
+        />
+        <BevelEdge theme={theme} kind="recessed" outer={theme.panel} />
+      </View>
       <View style={{ flexDirection: "row", gap: 8, marginTop: 6 }}>
         <View style={{ flex: 1 }}>
           <SheetButton label={t("cancel")} onPress={onClose} />

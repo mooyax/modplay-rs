@@ -13,8 +13,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, AppState, Modal, Platform, PanResponder, Pressable, ScrollView, Text, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import Svg, { Line, Polyline } from "react-native-svg";
 import * as Modplay from "../modules/modplay/src";
-import { INSTRUMENT_COLORS, MONO, frame } from "./theme";
-import { Chip, Icon, IconButton, Panel, useApp } from "./ui";
+import { AP, INSTRUMENT_COLORS, MONO, frame } from "./theme";
+import { BevelEdge, Chip, Icon, IconButton, Panel, useApp } from "./ui";
 import type { Settings, Song, View as ViewKind } from "./store";
 import VisualView from "./visuals/VisualView";
 import { resolveLang } from "./i18n";
@@ -319,6 +319,7 @@ export default function PlayerScreen(p: Props) {
             }}
           />
         )}
+        <BevelEdge theme={theme} kind="recessed" />
       </View>
     </View>
   );
@@ -520,6 +521,7 @@ export default function PlayerScreen(p: Props) {
       <Pressable style={{ flex: 1 }} onPress={() => setFull(true)} accessibilityLabel={t("fullScreen")}>
         {!full && (view === "overview" ? overview : textView)}
       </Pressable>
+      <BevelEdge theme={theme} kind="recessed" />
     </View>
   );
 
@@ -635,12 +637,26 @@ export default function PlayerScreen(p: Props) {
               accessibilityRole="button"
               accessibilityState={{ selected: b.on }}
               onPress={b.act}
-              style={{ flex: 1, height: 48, borderRadius: theme.radius, borderWidth: 1, borderColor: b.on ? theme.acc : theme.faint, backgroundColor: b.on ? theme.chipOn : "transparent", alignItems: "center", justifyContent: "center" }}
+              style={({ pressed }) => ({
+                flex: 1,
+                height: 48,
+                borderRadius: theme.radius,
+                ...(theme.bevel ? frame(theme) : { borderWidth: 1, borderColor: b.on ? theme.acc : theme.faint }),
+                backgroundColor: b.on ? theme.chipOn : theme.bevel ? (pressed ? theme.panel2 : theme.panel) : "transparent",
+                alignItems: "center",
+                justifyContent: "center",
+              })}
             >
-              <Text style={{ color: theme.text, fontSize: 14 }}>{b.label}</Text>
+              {({ pressed }) => (
+                <>
+                  <Text style={[{ color: theme.text, fontSize: 14 }, theme.bevel && (pressed || b.on) ? { transform: [{ translateX: AP }, { translateY: AP }] } : null]}>{b.label}</Text>
+                  <BevelEdge theme={theme} kind={pressed || b.on ? "recessed" : "raised"} outer={theme.panel} />
+                </>
+              )}
             </Pressable>
           ))}
         </View>
+        <BevelEdge theme={theme} square />
       </View>
     </Modal>
   );
@@ -668,6 +684,7 @@ export default function PlayerScreen(p: Props) {
             ) : null,
           )}
         </ScrollView>
+        <BevelEdge theme={theme} square />
       </View>
     </Modal>
   );

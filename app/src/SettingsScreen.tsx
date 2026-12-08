@@ -6,7 +6,7 @@ import * as Application from "expo-application";
 import * as Updates from "expo-updates";
 import { Linking, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { BUILTIN_THEMES, MONO, findTheme, frame, type Theme } from "./theme";
-import { IconButton, Panel, Segmented, Sheet, SheetButton, useApp } from "./ui";
+import { BevelEdge, IconButton, Panel, Segmented, Sheet, SheetButton, useApp } from "./ui";
 import { resolveLang } from "./i18n";
 import * as DocumentPicker from "expo-document-picker";
 import * as Sharing from "expo-sharing";
@@ -169,6 +169,7 @@ export default function SettingsScreen({ settings, onChange, onBack, customTheme
                   {[0.6, 0.85, 0.45, 0.7].map((w, i) => (
                     <View key={i} style={{ height: 5, width: `${w * 100}%`, borderRadius: th.radius ? 2 : 0, backgroundColor: i % 2 ? th.acc : th.note, opacity: i > 1 ? 0.6 : 1 }} />
                   ))}
+                  <BevelEdge theme={th} outer={theme.panel} />
                 </View>
                 <Text numberOfLines={1} style={{ color: on ? theme.text : theme.dim, fontSize: 12, textAlign: "center" }}>{th.name[lang]}</Text>
               </Pressable>

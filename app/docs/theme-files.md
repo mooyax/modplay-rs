@@ -54,8 +54,8 @@ This example is in [`themes/sunset.json`](themes/sunset.json). The file name doe
 | `name` | — | `{ "ja": "…", "en": "…" }`, or one text for both languages. Up to 30 characters. Defaults to the `id` |
 | `author` | — | Your name, up to 60 characters |
 | `radius` | — | Corner rounding of panels and buttons, 0–24 |
-| `border` | — | Border width, 0–4 |
-| `bevel` | — | `{ "light": colour, "dark": colour }`: 3D frames (light top-left, dark bottom-right) in place of flat borders, like Amiga's MUI. Needs `border` of 1 or more |
+| `border` | — | Border width, 0–4 (not used with `bevel`) |
+| `bevel` | — | `{ "light": colour, "dark": colour }`: 3D frames (light top-left, dark bottom-right) in place of flat borders, like Amiga's MUI. See "Bevelled frames" below |
 | `statusBar` | — | `"light"` (white status bar text, for dark themes) or `"dark"` |
 
 ### Colours
@@ -80,6 +80,23 @@ This example is in [`themes/sunset.json`](themes/sunset.json). The file name doe
 A colour is `#RGB`, `#RRGGBB`, `#RRGGBBAA`, `rgb(…)`, `rgba(…)` or `transparent`. Any field you leave out is taken from the Dark theme, so a theme can be as small as an `id` and two or three colours.
 
 The pattern text is always monospace, and the instrument colours in the overview and the visuals are the same in every theme.
+
+### Bevelled frames (`bevel`)
+
+Besides `light` and `dark`, `bevel` can have these (all optional):
+
+| Field | Meaning |
+|---|---|
+| `halfLight`, `halfDark` | A second, inner line in between colours (MUI's half shine and half shadow). Used only when both are given. The light and shade then change in steps, which softens the frame |
+| `corner` | `"stepped"` rounds the corners off in steps of whole pixels (like MUI's buttons on the Amiga). Square if left out |
+
+The app sets the width of a frame's lines from the screen's density (an Amiga pixel, rounded to whole device pixels so it stays sharp); `border` is not used. A pressed button's frame sinks in, and its label moves a little down-right.
+
+The built-in MUI theme has:
+
+```json
+"bevel": { "light": "#FFFFFF", "halfLight": "#D4D4D4", "dark": "#2E2E2E", "halfDark": "#7E7E7E", "corner": "stepped" }
+```
 
 ## Checks on import
 

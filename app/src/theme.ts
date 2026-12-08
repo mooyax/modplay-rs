@@ -1,5 +1,5 @@
 // Themes: colours, corner rounding and borders. The pattern text is monospace in all.
-import { Platform } from "react-native";
+import { PixelRatio, Platform } from "react-native";
 
 /**
  * A theme: a module of data only (no code), so it can also come from a file the user opens
@@ -29,8 +29,12 @@ export type Theme = {
   radius: number;
   border: number;
   borderColor: string;
-  /** 3D frames (light top-left, dark bottom-right) in place of flat borders */
-  bevel?: { light: string; dark: string };
+  /**
+   * 3D frames (light top-left, dark bottom-right) in place of flat borders. With halfLight and
+   * halfDark, a second, inner line in between colours softens the frame (MUI's half shine/shadow);
+   * "stepped" corners are rounded off in steps of whole pixels, as on the Amiga.
+   */
+  bevel?: { light: string; dark: string; halfLight?: string; halfDark?: string; corner?: "square" | "stepped" };
   statusBar: "light" | "dark";
 };
 
@@ -54,7 +58,8 @@ export const BUILTIN_THEMES: Theme[] = [
     id: "mui", name: { ja: "MUI", en: "MUI" },
     bg: "#A8A8A8", panel: "#B8B8B8", panel2: "#9C9C9C", text: "#000000", dim: "#262626", faint: "#7A7A7A",
     acc: "#3B5BA5", note: "#000000", onAcc: "#FFFFFF", patBg: "#CFCFCF", rowNow: "#8CA3D6", rowBeat: "#C2C2C2", chipOn: "#8CA3D6",
-    radius: 0, border: 2, borderColor: "#505050", bevel: { light: "#EEEEEE", dark: "#4A4A4A" }, statusBar: "dark",
+    radius: 0, border: 2, borderColor: "#505050",
+    bevel: { light: "#FFFFFF", halfLight: "#D4D4D4", dark: "#2E2E2E", halfDark: "#7E7E7E", corner: "stepped" }, statusBar: "dark",
   },
   {
     id: "light", name: { ja: "ライト", en: "Light" },
@@ -90,7 +95,14 @@ export function parseTheme(json: string): Theme | string {
   }
   if (o.radius !== undefined) t.radius = Math.max(0, Math.min(24, Number(o.radius) || 0));
   if (o.border !== undefined) t.border = Math.max(0, Math.min(4, Number(o.border) || 0));
-  if (o.bevel && COLOR.test(String(o.bevel.light)) && COLOR.test(String(o.bevel.dark))) t.bevel = { light: o.bevel.light, dark: o.bevel.dark };
+  if (o.bevel && COLOR.test(String(o.bevel.light)) && COLOR.test(String(o.bevel.dark))) {
+    t.bevel = { light: o.bevel.light, dark: o.bevel.dark };
+    if (COLOR.test(String(o.bevel.halfLight)) && COLOR.test(String(o.bevel.halfDark))) {
+      t.bevel.halfLight = o.bevel.halfLight;
+      t.bevel.halfDark = o.bevel.halfDark;
+    }
+    if (o.bevel.corner === "stepped") t.bevel.corner = "stepped";
+  }
   t.statusBar = o.statusBar === "dark" ? "dark" : "light";
   return t;
 }
@@ -106,9 +118,20 @@ export const INSTRUMENT_COLORS = ["#5FD3B5", "#F2B36B", "#8FB8FF", "#E58FB5", "#
 
 export const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 
-/** a frame's border: raised (buttons, panels) or recessed (lists, the pattern) */
-export function frame(t: Theme, kind: "raised" | "recessed" = "raised") {
+/**
+ * One "Amiga pixel" for bevels: about 1.25 dp (an Amiga pixel as seen on a monitor, held at a
+ * phone's distance), rounded to whole device pixels (2 at least) so the lines are never blurred.
+ */
+export const AP = Math.max(2, Math.round(PixelRatio.get() * 1.25)) / PixelRatio.get();
+
+/** how wide a bevelled frame is: two lines with half colours or stepped corners, else one */
+export const bevelWidth = (t: Theme) => (!t.bevel ? 0 : t.bevel.corner === "stepped" || (t.bevel.halfLight && t.bevel.halfDark) ? 2 * AP : AP);
+
+/**
+ * a frame's border. In a theme with `bevel`, this only keeps the room (a transparent border):
+ * the bevel itself is drawn by <BevelEdge> (ui.tsx), the frame's last child.
+ */
+export function frame(t: Theme, _kind: "raised" | "recessed" = "raised") {
   if (!t.bevel) return { borderWidth: t.border, borderColor: t.borderColor };
-  const [a, b] = kind === "raised" ? [t.bevel.light, t.bevel.dark] : [t.bevel.dark, t.bevel.light];
-  return { borderWidth: t.border, borderTopColor: a, borderLeftColor: a, borderBottomColor: b, borderRightColor: b };
+  return { borderWidth: bevelWidth(t), borderColor: "transparent" };
 }
