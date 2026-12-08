@@ -187,6 +187,7 @@ Draws its own `layers` on a smaller surface that keeps the last frame; every fra
 | `fade` | black painted over each frame (default 0.06) |
 | `resolution` | pixels on the surface's long side (64–1024, default 480) |
 | `warp` | bends the last picture point by point (see below) |
+| `mirror` | a kaleidoscope: 2–16 (see below) |
 | `layers` | the layers inside (no `feedback` inside a `feedback`) |
 
 #### `warp`: a grid that bends the picture (MilkDrop's per-vertex equations)
@@ -217,6 +218,17 @@ These expressions can also use the point's own values:
 ```
 
 The built-in "Swirl" visual is made this way: the centre turns fastest, and the drums send ripples out. Every point's expressions are calculated every frame, so a finer grid costs more: 20–24 columns are enough for most effects.
+
+#### `mirror`: a kaleidoscope
+
+With `"mirror": n`, the layer shows one slice of its picture, repeated around the centre with every other copy reflected, like a kaleidoscope with n pairs of mirrors. The slice runs from the centre to the right, from the horizontal line up to 180° / n (30° for 6). Only what the layers inside draw in that slice is seen, so put the shapes there, or let them move through it:
+
+```json
+"x": "0.5 + cos(0.26) * 0.2 * min(w, h) / w",
+"y": "0.5 - sin(0.26) * 0.2 * min(w, h) / h"
+```
+
+(0.26 radians is 15°, the middle of the slice for 6; y goes down the view, hence the minus.) Past the picture's edge, the picture is reflected, so the corners of a tall view show more of the pattern. The built-in "Kaleido" visual is made this way.
 
 ### `perChannel`: one thing per channel
 
@@ -392,7 +404,7 @@ Draws polygons (or stars) whose every value is an expression, like MilkDrop's cu
   "radius": "0.04 + bassAtt*0.05", "hue": "time*0.05 + i/n", "edge": "#000000" }
 ```
 
-`min(w, h) / w` keeps the ring round on a view that is not square. The built-in "Kaleido" visual is made this way.
+`min(w, h) / w` keeps the ring round on a view that is not square.
 
 ## Limits
 

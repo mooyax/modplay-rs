@@ -248,6 +248,39 @@ bad({ featherplayVisual: 1, name: "x", vars: { time: {} }, layers: [{ type: "cle
   console.log("ok shape");
 }
 
+// ---- feedback mirror: a kaleidoscope of one slice
+{
+  const frame = { time: 0, rows: [], energy: 0, order: 0, row: 0, title: "", notes: [], channels: [0], vu: [0], instrument: [1], scopes: [] };
+  const p = loadPreset({ featherplayVisual: 1, name: "x", layers: [{ type: "feedback", mirror: 3, resolution: 200, layers: [{ type: "clear" }] }] });
+  fake.setSurfaceLog([]);
+  const st = p.create({ w: 200, h: 100, scale: 1 });
+  const log = [];
+  st.draw(fake.Canvas(log, "s"), frame);
+  const dv = log.filter((l) => l[1] === "drawVertices");
+  assert.strictEqual(dv.length, 1);
+  assert.strictEqual(log.filter((l) => l[1] === "drawImageRect").length, 0);
+  const { positions: pos, texs: tex, indices } = dv[0][2];
+  assert.strictEqual(dv[0][4].shader.tx, 2); // reflected past the edge
+  // the log keeps 6 decimals
+  const W = Math.PI / 3, near = (a, b) => Math.abs(a - b) < 1e-4;
+  const angle = (q) => Math.atan2(50 - q.y, q.x - 100);
+  const radius = (q) => Math.hypot(q.x - 100, q.y - 50);
+  // the source of every point: same distance, an angle inside the slice 0 .. 60°
+  for (let i = 1; i < pos.length; i++) {
+    assert.ok(near(radius(pos[i]), radius(tex[i])));
+    const a = angle(tex[i]);
+    assert.ok(a > -1e-6 && a < W + 1e-6, `point ${i}: ${a}`);
+  }
+  // 6 slices x 4 steps per ring: in slice 0 a point is its own source, in slice 1 reflected
+  assert.ok(near(tex[2].x, pos[2].x) && near(tex[2].y, pos[2].y)); // ring 1, step 1 (15°)
+  const s1 = 1 + 4 + 1; // ring 1, slice 1, step 1: 75° -> 45°
+  assert.ok(near(angle(pos[s1]), W + W / 4) && near(angle(tex[s1]), W - W / 4));
+  assert.strictEqual(pos.length, 1 + 12 * 24);
+  assert.strictEqual(indices.length, 24 * 3 + 11 * 24 * 6);
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "feedback", mirror: 1, layers: [{ type: "clear" }] }] }, "mirror");
+  console.log("ok feedback mirror");
+}
+
 // ---- kinds from names (players without the core's guesses)
 {
   const { kindFromName, songKinds } = require(out("visuals/kinds.js"));

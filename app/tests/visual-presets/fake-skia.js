@@ -57,4 +57,4 @@ const Skia = {
   FontMgr: { System: () => ({ matchFamilyStyle: (fam) => ({ fam }) }) },
   Font: (tf, size) => ({ size, getGlyphIDs: () => [tf && tf.fam === "Hiragino Sans" ? 7 : 0] }),
 };
-module.exports = { Skia, BlendMode: { SrcOver: 3, Plus: 12, Screen: 14, Darken: 16, Lighten: 17, Difference: 22, Multiply: 24 }, TileMode: { Clamp: 0 }, FilterMode: { Nearest: 0, Linear: 1 }, MipmapMode: { None: 0 }, VertexMode: { Triangles: 0 }, PaintStyle: { Fill: 0, Stroke: 1 }, Canvas, setSurfaceLog: (l) => (surfaceLog = l) };
+module.exports = { Skia, BlendMode: { SrcOver: 3, Plus: 12, Screen: 14, Darken: 16, Lighten: 17, Difference: 22, Multiply: 24 }, TileMode: { Clamp: 0, Mirror: 2 }, FilterMode: { Nearest: 0, Linear: 1 }, MipmapMode: { None: 0 }, VertexMode: { Triangles: 0 }, PaintStyle: { Fill: 0, Stroke: 1 }, Canvas, setSurfaceLog: (l) => (surfaceLog = l) };

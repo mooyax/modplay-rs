@@ -124,7 +124,7 @@ function fadeLayer(r: Reader, o: Json, path: string): Layer {
 /** draws its own layers on a smaller surface that keeps the last frame, zoomed and turned */
 function feedbackLayer(r: Reader, o: Json, path: string, size: VisualSize, depth: number): Layer {
   if (depth > 0) throw new PresetError(path, "a feedback layer cannot be inside another one");
-  r.keys(o, path, ["type", "zoom", "rotate", "keep", "fade", "resolution", "warp", "layers"]);
+  r.keys(o, path, ["type", "zoom", "rotate", "keep", "fade", "resolution", "warp", "mirror", "layers"]);
   const zoom = r.expr(o.zoom, `${path}.zoom`, [], 1);
   const rotate = r.expr(o.rotate, `${path}.rotate`, [], 0);
   const keep = r.expr(o.keep, `${path}.keep`, [], 0.93);
@@ -141,6 +141,7 @@ function feedbackLayer(r: Reader, o: Json, path: string, size: VisualSize, depth
   const blit = Skia.Paint();
   const inner: Ctx = { w: sw, h: sh, k };
   const warp = o.warp === undefined ? null : readWarp(r, o.warp, `${path}.warp`, sw, sh);
+  const mirror = o.mirror === undefined ? null : kaleidoscope(Math.round(r.num(o.mirror, `${path}.mirror`, 6, 2, 16)), sw, sh);
   return {
     draw(c, f, s, ctx) {
       if (!surface) return;
@@ -165,8 +166,49 @@ function feedbackLayer(r: Reader, o: Json, path: string, size: VisualSize, depth
       for (const l of children) l.draw(g, f, s, inner);
       surface.flush();
       last = surface.makeImageSnapshot();
-      c.drawImageRect(last, Skia.XYWHRect(0, 0, sw, sh), Skia.XYWHRect(0, 0, ctx.w, ctx.h), blit);
+      if (mirror) mirror(c, last, ctx);
+      else c.drawImageRect(last, Skia.XYWHRect(0, 0, sw, sh), Skia.XYWHRect(0, 0, ctx.w, ctx.h), blit);
     },
+  };
+}
+
+/**
+ * A feedback layer's "mirror": the slice from the centre to the right, from the horizontal up
+ * to 180° / n, repeated around the centre, every other copy reflected (a kaleidoscope of n
+ * pairs). A fan of triangles whose edges lie on the slice borders, so no seam shows; past the
+ * picture's edge the picture is reflected too.
+ */
+function kaleidoscope(n: number, sw: number, sh: number) {
+  const slices = n * 2, steps = 4, rings = 12;
+  const W = Math.PI / n;
+  const paint = Skia.Paint();
+  let mesh: { w: number; h: number; pos: SkPoint[]; tex: SkPoint[]; idx: number[] } | null = null;
+  const build = (w: number, h: number) => {
+    const cx = w / 2, cy = h / 2, R = Math.hypot(cx, cy), kx = sw / w, ky = sh / h;
+    const pos: SkPoint[] = [{ x: cx, y: cy }];
+    const tex: SkPoint[] = [{ x: sw / 2, y: sh / 2 }];
+    const m = slices * steps;
+    for (let q = 1; q <= rings; q++) {
+      const rr = (R * q) / rings;
+      for (let a = 0; a < m; a++) {
+        const j = Math.floor(a / steps), u = ((a % steps) / steps) * W;
+        const phi = j * W + u, src = j % 2 ? W - u : u;
+        // angles count up from the right, the y axis points down on the canvas
+        pos.push({ x: cx + Math.cos(phi) * rr, y: cy - Math.sin(phi) * rr });
+        tex.push({ x: (cx + Math.cos(src) * rr) * kx, y: (cy - Math.sin(src) * rr) * ky });
+      }
+    }
+    const idx: number[] = [];
+    const at = (q: number, a: number) => (q === 0 ? 0 : 1 + (q - 1) * m + (a % m));
+    for (let a = 0; a < m; a++) idx.push(0, at(1, a), at(1, a + 1));
+    for (let q = 1; q < rings; q++)
+      for (let a = 0; a < m; a++) idx.push(at(q, a), at(q + 1, a), at(q, a + 1), at(q, a + 1), at(q + 1, a), at(q + 1, a + 1));
+    return { w, h, pos, tex, idx };
+  };
+  return (c: SkCanvas, img: SkImage, ctx: Ctx) => {
+    if (!mesh || mesh.w !== ctx.w || mesh.h !== ctx.h) mesh = build(ctx.w, ctx.h);
+    paint.setShader(img.makeShaderOptions(TileMode.Mirror, TileMode.Mirror, FilterMode.Linear, MipmapMode.None));
+    c.drawVertices(Skia.MakeVertices(VertexMode.Triangles, mesh.pos, mesh.tex, undefined, mesh.idx), BlendMode.SrcOver, paint);
   };
 }
 
