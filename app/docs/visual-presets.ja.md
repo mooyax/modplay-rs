@@ -39,7 +39,7 @@
 }
 ```
 
-組み込みのプリセットは、ビジュアルの演出すべて（コッパーバー・MilkDrop 風・ベクターボブ・パターンの雨・オーロラ）です（[`copper.json`](../src/visuals/presets/copper.json)、[`milk.json`](../src/visuals/presets/milk.json)、[`bobs.json`](../src/visuals/presets/bobs.json)）。もとのコード版（`copper.ts` など）と**まったく同じ描画**になることをテストで確かめています（`app/tests/visual-presets/run.js`）。
+組み込みのプリセットは、ビジュアルの演出すべて（コッパーバー・残光の輪・ベクターボブ・パターンの雨・オーロラ・オシロ・万華鏡）です（[`copper.json`](../src/visuals/presets/copper.json)、[`milk.json`](../src/visuals/presets/milk.json)、[`bobs.json`](../src/visuals/presets/bobs.json)）。もとのコード版（`copper.ts` など）と**まったく同じ描画**になることをテストで確かめています（`app/tests/visual-presets/run.js`）。
 
 ## ファイルの形
 
@@ -220,7 +220,7 @@ MilkDrop で使われる名前（`bass`、`mid`、`treble` など）を、**音�
 }
 ```
 
-組み込みのビジュアル「うず」はこの仕組みで作っています。中心ほど速く回り、ドラムが鳴ると波紋が広がります。点ごとの式は毎フレーム計算するので、格子を細かくするほど重くなります。たいていの効果は 20〜24 列で十分です。
+作例の [`swirl.json`](visuals/swirl.json)（「うず」）はこの仕組みで作っています。アプリで開けば試せます。中心ほど速く回り、ドラムが鳴ると波紋が広がります。点ごとの式は毎フレーム計算するので、格子を細かくするほど重くなります。たいていの効果は 20〜24 列で十分です。
 
 #### `mirror`：万華鏡
 
