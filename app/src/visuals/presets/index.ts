@@ -3,8 +3,12 @@
 // aurora; kept in tests/visual-presets/reference for the test that checks it:
 // tests/visual-presets/run.js). A built-in preset can be exported from the settings, as the
 // start of one's own. scope.json (waveform) and kaleido.json (shape) are new and have no code version. (Swirl, the feedback warp, is a
-// sample in docs/visuals: it looked too much like milk to be built in.)
+// sample in docs/visuals: it looked too much like milk to be built in.) superscope, tracker-fire and
+// liquid-neon are louder ones after Winamp's MilkDrop and AVS (a 3-D superscope, a fire, a liquid warp).
 import aurora from "./aurora.json";
+import liquidNeon from "./liquid-neon.json";
+import superscope from "./superscope.json";
+import trackerFire from "./tracker-fire.json";
 import bobs from "./bobs.json";
 import copper from "./copper.json";
 import milk from "./milk.json";
@@ -12,4 +16,5 @@ import kaleido from "./kaleido.json";
 import rain from "./rain.json";
 import scope from "./scope.json";
 
-export const BUILTIN_PRESETS: Record<string, unknown> = { copper, milk, bobs, rain, aurora, scope, kaleido };
+export const BUILTIN_PRESETS: Record<string, unknown> = { copper, milk, bobs, rain, aurora, scope, kaleido,
+  superscope, "tracker-fire": trackerFire, "liquid-neon": liquidNeon };

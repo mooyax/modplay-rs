@@ -165,7 +165,13 @@ function feedbackLayer(r: Reader, o: Json, path: string, size: VisualSize, depth
       } else g.drawColor(Skia.Color("#000000"));
       fade.setAlphaf(Math.min(1, Math.max(0, fadeA(s))));
       g.drawRect(Skia.XYWHRect(0, 0, sw, sh), fade);
+      // inside, w and h are the surface's own size, as the layers' pixels are
+      const ow = s.w, oh = s.h;
+      s.w = sw;
+      s.h = sh;
       for (const l of children) l.draw(g, f, s, inner);
+      s.w = ow;
+      s.h = oh;
       surface.flush();
       last = surface.makeImageSnapshot();
       if (mirror) mirror(c, last, ctx, spin(s));
