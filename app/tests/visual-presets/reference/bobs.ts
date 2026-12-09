@@ -2,7 +2,7 @@
 // new song position (order), balls bursting outward on their channel's notes, the turning
 // faster when the song is loud.
 import { Skia, TileMode, type SkImage } from "@shopify/react-native-skia";
-import { insColor, type VisualModule } from "./types";
+import { insColor, type VisualModule } from "../../../src/visuals/types";
 
 type Shape = (i: number, n: number, t: number) => [number, number, number];
 

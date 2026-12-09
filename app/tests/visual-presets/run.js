@@ -13,7 +13,8 @@ const path = require("path");
 const here = __dirname;
 const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "presets-"));
 execFileSync(process.execPath, [require.resolve("typescript/bin/tsc"), "-p", path.join(here, "tsconfig.json"), "--outDir", outDir], { stdio: "inherit" });
-const out = (p) => path.join(outDir, p);
+// (the app's sources land under src/, the code versions of the old visuals under tests/...)
+const out = (p) => path.join(outDir, p.startsWith("reference/") ? path.join("tests/visual-presets", p) : path.join("src", p));
 const Module = require("module");
 const fake = require(path.join(here, "fake-skia.js"));
 const orig = Module._resolveFilename;
@@ -332,11 +333,11 @@ function record(mod, size, fr) {
   return log;
 }
 const cases = [
-  ["copper", require(out("visuals/copper.js")).copper, "copper.json"],
-  ["bobs", require(out("visuals/bobs.js")).bobs, "bobs.json"],
-  ["milk", require(out("visuals/milk.js")).milk, "milk.json"],
-  ["rain", require(out("visuals/rain.js")).rain, "rain.json"],
-  ["aurora", require(out("visuals/aurora.js")).aurora, "aurora.json"],
+  ["copper", require(out("reference/copper.js")).copper, "copper.json"],
+  ["bobs", require(out("reference/bobs.js")).bobs, "bobs.json"],
+  ["milk", require(out("reference/milk.js")).milk, "milk.json"],
+  ["rain", require(out("reference/rain.js")).rain, "rain.json"],
+  ["aurora", require(out("reference/aurora.js")).aurora, "aurora.json"],
 ];
 for (const [name, ts, file] of cases) {
   const js = loadPreset(P(file));

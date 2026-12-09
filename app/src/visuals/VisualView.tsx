@@ -38,13 +38,22 @@ export default function VisualView({ module, info, channels }: Props) {
     let energy = 0, lastRow = -1, lastOrder = -1, raf = 0;
     const start = Date.now();
     let active = AppState.currentState !== "background" && AppState.currentState !== "inactive";
-    const sub = AppState.addEventListener("change", (s) => (active = s !== "background" && s !== "inactive"));
+    // Out of view the loop stops altogether: with no screen refresh to wait for, iOS runs
+    // animation frames back to back, and a loop that only skipped its drawing kept the JS
+    // thread busy enough for iOS to end the app while it played in the background.
+    const sub = AppState.addEventListener("change", (s) => {
+      active = s !== "background" && s !== "inactive";
+      if (active && !raf) raf = requestAnimationFrame(tick);
+    });
     const recorder = Skia.PictureRecorder();
     const bounds = Skia.XYWHRect(0, 0, size.w, size.h);
 
     const tick = () => {
+      if (!active) {
+        raf = 0;
+        return;
+      }
       raf = requestAnimationFrame(tick);
-      if (!active) return;
       const st = Modplay.status();
       if (!st) return;
       const chans = chRef.current;
@@ -90,7 +99,9 @@ export default function VisualView({ module, info, channels }: Props) {
     };
     raf = requestAnimationFrame(tick);
     return () => {
-      cancelAnimationFrame(raf);
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      active = false;
       sub.remove();
     };
   }, [module, info, size]);

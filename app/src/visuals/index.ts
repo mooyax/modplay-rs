@@ -1,7 +1,7 @@
 // The effects of the "Visual" view, in the order they are offered: the built-in ones, then the
 // visual presets the user has added. All of them are presets (JSON, see preset/preset.ts and
 // docs/visual-presets.md); the built-in ones are in presets/*.json. (The code versions they
-// replaced, copper.ts and the others, are kept for the test that checks they draw the same.)
+// replaced are kept in tests/visual-presets/reference, for the test that checks they draw the same.)
 import { loadPreset } from "./preset/preset";
 import { BUILTIN_PRESETS } from "./presets";
 import type { VisualModule } from "./types";

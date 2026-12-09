@@ -166,8 +166,7 @@ MilkyTracker 付属の実曲 5 曲で、再生位置は完全一致、音量比 
 
 [`app/`](app/) は、これらのエンジンで作った、iOS / Android 向けの無料のトラッカー曲プレイヤー Featherplay です。プレイヤー本体に手を入れずに広げられます。
 
-- [ビジュアルモジュール](app/docs/visual-modules.ja.md)：「ビジュアル」の演出
-- [ビジュアルプリセット](app/docs/visual-presets.ja.md)：JSON ファイルで書く演出（アプリで読み込めます）
+- [ビジュアルプリセット](app/docs/visual-presets.ja.md)：「ビジュアル」の演出。だれでも作れて、アプリで読み込める JSON ファイル
 - [テーマファイル](app/docs/theme-files.ja.md)：色や枠。だれでも作れる JSON ファイル
 
 ## 未対応のもの

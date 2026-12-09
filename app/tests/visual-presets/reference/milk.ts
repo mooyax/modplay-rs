@@ -2,7 +2,7 @@
 // each channel's waveform drawn round a ring on top. Drawn on a CPU surface at a lower
 // resolution (it reads its own last frame), then scaled up.
 import { PaintStyle, Skia, type SkImage } from "@shopify/react-native-skia";
-import { insColor, type VisualModule } from "./types";
+import { insColor, type VisualModule } from "../../../src/visuals/types";
 
 export const milk: VisualModule = {
   id: "milk",
