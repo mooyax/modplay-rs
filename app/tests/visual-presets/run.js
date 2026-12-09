@@ -379,9 +379,9 @@ for (const [name, ts, file] of cases.filter((c) => c[0] === "aurora" || c[0] ===
 }
 console.log("all ok");
 
-// ---- swirl (the feedback warp) and scope (waveform), with kind groups
+// ---- swirl (the feedback warp, a sample in docs/visuals), scope (waveform), kaleido (shape), with kind groups
 for (const id of ["swirl", "scope", "kaleido"]) {
-  const sw = loadPreset(P(`${id}.json`), { builtin: true });
+  const sw = loadPreset(id === "swirl" ? require(path.join(here, "../../docs/visuals/swirl.json")) : P(`${id}.json`), { builtin: true });
   assert.strictEqual(sw.id, id);
   const log = [];
   fake.setSurfaceLog(log);
