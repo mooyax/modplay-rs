@@ -1,8 +1,8 @@
 // Small shared pieces: icons drawn with views (no icon font), buttons, chips.
 import { createContext, useContext, useState, type ReactNode } from "react";
 import Svg, { Path, Text as SvgText } from "react-native-svg";
-import { Modal, Pressable, StyleSheet, Text, TextInput, View, type ViewStyle } from "react-native";
-import { AP, bevelWidth, frame, type Theme } from "./theme";
+import { Modal, Pressable, StyleSheet, Text as RNText, TextInput as RNTextInput, View, type TextInputProps, type TextProps, type ViewStyle } from "react-native";
+import { AP, bevelWidth, fontStyle, frame, textOf, type Theme } from "./theme";
 import type { T } from "./i18n";
 
 /**
@@ -81,6 +81,20 @@ const sink = (t: Theme, down: boolean) => (t.bevel && down ? { transform: [{ tra
 
 export const Ctx = createContext<{ theme: Theme; t: T }>(null as any);
 export const useApp = () => useContext(Ctx);
+
+/** Text in the theme's font (the screens use this in place of React Native's Text) */
+export function Text(p: TextProps) {
+  const theme = useContext(Ctx)?.theme;
+  const f = theme && fontStyle(theme, p.style, textOf(p.children));
+  return <RNText {...p} style={f ? [p.style, f] : p.style} />;
+}
+
+/** a TextInput in the theme's font */
+export function TextInput(p: TextInputProps) {
+  const theme = useContext(Ctx)?.theme;
+  const f = theme && fontStyle(theme, p.style, String(p.value ?? p.defaultValue ?? p.placeholder ?? ""));
+  return <RNTextInput {...p} style={f ? [p.style, f] : p.style} />;
+}
 
 type IconName = "play" | "pause" | "prev" | "next" | "plus" | "back" | "sliders" | "info" | "repeat" | "repeatOne" | "share" | "shuffle";
 

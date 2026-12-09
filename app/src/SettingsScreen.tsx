@@ -4,9 +4,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { newerInStore, openStore } from "./storeVersion";
 import * as Application from "expo-application";
 import * as Updates from "expo-updates";
-import { Linking, Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, Switch, View } from "react-native";
 import { BUILTIN_THEMES, MONO, findTheme, frame, type Theme } from "./theme";
-import { BevelEdge, IconButton, Panel, Segmented, Sheet, SheetButton, useApp } from "./ui";
+import { BevelEdge, IconButton, Panel, Segmented, Sheet, SheetButton, Text, useApp } from "./ui";
 import { resolveLang } from "./i18n";
 import * as DocumentPicker from "expo-document-picker";
 import * as Sharing from "expo-sharing";
@@ -17,6 +17,7 @@ import { BUILTIN_PRESETS } from "./visuals/presets";
 import type { VisualModule } from "./visuals/types";
 import { BUNDLED } from "./songs";
 import { LICENSE } from "./license";
+import { FONT_LICENSE } from "./fontLicense";
 import type { Settings } from "./store";
 import type { Key } from "./i18n";
 
@@ -331,6 +332,10 @@ export default function SettingsScreen({ settings, onChange, onBack, customTheme
       </Text>
       <Panel style={{ padding: 12 }}>
         <Text style={{ color: theme.dim, fontSize: 11, lineHeight: 16, fontFamily: MONO }}>{LICENSE}</Text>
+      </Panel>
+      {credit("Topaz Unicode", "https://gitlab.com/Screwtapello/topaz-unicode", "by Screwtape and PixelMplus by itouhiro (M+ FONTS PROJECT) — the Amiga theme's font")}
+      <Panel style={{ padding: 12 }}>
+        <Text style={{ color: theme.dim, fontSize: 11, lineHeight: 16, fontFamily: MONO }}>{FONT_LICENSE}</Text>
       </Panel>
     </View>
   );

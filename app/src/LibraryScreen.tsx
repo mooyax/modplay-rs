@@ -3,9 +3,9 @@
 // Long-press a song: add it to a playlist, take it out of the playlist shown, remove an
 // imported song. Long-press a playlist: rename or delete it.
 import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { MONO, frame } from "./theme";
-import { BevelEdge, Chip, IconButton, NameInput, Sheet, SheetButton, useApp } from "./ui";
+import { BevelEdge, Chip, IconButton, NameInput, Sheet, SheetButton, Text, useApp } from "./ui";
 import type { Playlist, Song } from "./store";
 
 const FORMAT_COLORS: Record<string, string> = { MOD: "#F2B36B", XM: "#8FB8FF", IT: "#5FD3B5", S3M: "#E58FB5" };

@@ -57,6 +57,7 @@ This example is in [`themes/sunset.json`](themes/sunset.json). The file name doe
 | `border` | — | Border width, 0–4 (not used with `bevel`) |
 | `bevel` | — | `{ "light": colour, "dark": colour }`: 3D frames (light top-left, dark bottom-right) in place of flat borders, like Amiga's MUI. See "Bevelled frames" below |
 | `statusBar` | — | `"light"` (white status bar text, for dark themes) or `"dark"` |
+| `font` | — | `"amiga"`: all text in the Amiga's Topaz bitmap font (Japanese in PixelMplus), as in the built-in Amiga theme. Leave it out for the system font |
 
 ### Colours
 

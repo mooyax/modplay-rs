@@ -7,13 +7,14 @@
 // print one line "MODPLAY_SELFTEST PASS ..." or "... FAIL ..." to the log. Other builds
 // don't: the test plays sound.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, Linking, PermissionsAndroid, Platform, StatusBar, Text, View } from "react-native";
+import { BackHandler, Linking, PermissionsAndroid, Platform, StatusBar, View } from "react-native";
 import { File, Paths } from "expo-file-system";
 import * as DocumentPicker from "expo-document-picker";
+import { useFonts } from "expo-font";
 import * as Modplay from "./modules/modplay/src";
 import { resolveLang, translator } from "./src/i18n";
 import { findTheme } from "./src/theme";
-import { Ctx } from "./src/ui";
+import { Ctx, Text } from "./src/ui";
 import {
   bundledSongs,
   testSong,
@@ -99,7 +100,13 @@ export default function App() {
   const [settings, setSettingsState] = useState<Settings>(() => loadSettings());
   const [customThemes, setCustomThemes] = useState(() => loadCustomThemes());
   const [customVisuals, setCustomVisuals] = useState(() => loadCustomVisuals());
-  const theme = findTheme(settings.theme, customThemes);
+  const [fontsReady] = useFonts({
+    FeatherplayAmiga: require("./assets/fonts/FeatherplayAmiga-Regular.ttf"),
+    "FeatherplayAmiga-Bold": require("./assets/fonts/FeatherplayAmiga-Bold.ttf"),
+  });
+  const chosen = findTheme(settings.theme, customThemes);
+  // until its font has loaded, a theme shows the system font
+  const theme = useMemo(() => (chosen.font && !fontsReady ? { ...chosen, font: undefined } : chosen), [chosen, fontsReady]);
   const t = useMemo(() => translator(resolveLang(settings.lang)), [settings.lang]);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
