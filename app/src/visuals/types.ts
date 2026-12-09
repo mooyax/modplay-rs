@@ -28,6 +28,9 @@ export type VisualFrame = {
   channels: number[];
   order: number;
   row: number;
+  /** ticks per row and the song's BPM now (a row lasts speed * 2.5 / bpm seconds) */
+  speed?: number;
+  bpm?: number;
   title: string;
 };
 

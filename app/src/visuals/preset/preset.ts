@@ -3,7 +3,7 @@
 // the time, the overall level, each channel's level and notes, the song position. The heavy
 // work (feedback, sprites, 3-D points) is done by the layers here, so a preset only
 // describes, and loading one can never run code. See docs/visual-presets.md for the format.
-import { BlendMode, FilterMode, MipmapMode, PaintStyle, Skia, TileMode, VertexMode, type SkCanvas, type SkImage, type SkPoint } from "@shopify/react-native-skia";
+import { BlendMode, FilterMode, MipmapMode, PaintStyle, Skia, TileMode, VertexMode, type SkCanvas, type SkImage, type SkImageFilter, type SkPoint } from "@shopify/react-native-skia";
 import { HEX, KANA, pickFont } from "../glyphs";
 import { KINDS } from "../kinds";
 import { insColor, type VisualFrame, type VisualModule, type VisualSize, type VisualState } from "../types";
@@ -29,6 +29,12 @@ const GLOBAL = ["time", "dt", "energy", "channels", "order", "row", "notes", "lo
 const MUSIC = ["bass", "mid", "treble", "bassAvg", "midAvg", "trebleAvg", "bassMax", "midMax", "trebleMax", "bassAtt", "midAtt", "trebleAtt", "rms", "peak"];
 /** added for the expressions of a channel (perChannel layers, and the per-point values of points) */
 const CHANNEL = ["i", "ch", "vu", "flash", "ins", "pitch"];
+/**
+ * The beat, from the score and the song's speed: beat / bar are 1 when one starts and fall to 0
+ * over its length, beatPhase / barPhase go 0..1 through it, rowTime is a row's length in seconds.
+ * (Presets may still have variables of these names, from before they were built in: theirs win.)
+ */
+const BEAT = ["beat", "bar", "beatPhase", "barPhase", "rowTime"];
 /** added for the per-vertex expressions of a feedback layer's warp */
 const VERTEX = ["x", "y", "rad", "ang"];
 
@@ -124,11 +130,23 @@ function fadeLayer(r: Reader, o: Json, path: string): Layer {
 /** draws its own layers on a smaller surface that keeps the last frame, zoomed and turned */
 function feedbackLayer(r: Reader, o: Json, path: string, size: VisualSize, depth: number): Layer {
   if (depth > 0) throw new PresetError(path, "a feedback layer cannot be inside another one");
-  r.keys(o, path, ["type", "zoom", "rotate", "keep", "fade", "resolution", "warp", "mirror", "spin", "layers"]);
+  r.keys(o, path, ["type", "zoom", "rotate", "keep", "fade", "blur", "resolution", "warp", "mirror", "spin", "layers"]);
   const zoom = r.expr(o.zoom, `${path}.zoom`, [], 1);
   const rotate = r.expr(o.rotate, `${path}.rotate`, [], 0);
   const keep = r.expr(o.keep, `${path}.keep`, [], 0.93);
   const fadeA = r.expr(o.fade, `${path}.fade`, [], 0.06);
+  // AVS's blur: the last picture is blurred each time it is laid down again, so what stays
+  // softens more and more (a radius in points of the view, 0 = none)
+  const blurA = o.blur === undefined ? null : r.expr(o.blur, `${path}.blur`, [], 0);
+  const blurs = new Map<number, SkImageFilter>();
+  const blurOf = (pts: number, k: number) => {
+    // (in quarter-point steps, each made once)
+    const q = Math.round(Math.min(32, Math.max(0, pts)) * 4) / 4;
+    if (q <= 0) return null;
+    let b = blurs.get(q);
+    if (!b) blurs.set(q, (b = Skia.ImageFilter.MakeBlur(q * k, q * k, TileMode.Clamp, null)));
+    return b;
+  };
   const res = r.num(o.resolution, `${path}.resolution`, 480, 64, 1024);
   const children = readLayers(r, o.layers, `${path}.layers`, size, depth + 1);
   const k = Math.min(1, res / Math.max(size.w, size.h));
@@ -148,9 +166,10 @@ function feedbackLayer(r: Reader, o: Json, path: string, size: VisualSize, depth
     draw(c, f, s, ctx) {
       if (!surface) return;
       const g = surface.getCanvas();
+      const blur = blurA ? blurOf(blurA(s), k) : null;
       if (last && warp) {
         g.drawColor(Skia.Color("#000000"));
-        warp.draw(g, last, s, zoom(s), rotate(s), Math.min(1, Math.max(0, keep(s))));
+        warp.draw(g, last, s, zoom(s), rotate(s), Math.min(1, Math.max(0, keep(s))), blur);
       } else if (last) {
         const z = zoom(s);
         g.save();
@@ -160,6 +179,7 @@ function feedbackLayer(r: Reader, o: Json, path: string, size: VisualSize, depth
         g.translate(-sw / 2, -sh / 2);
         g.drawColor(Skia.Color("#000000"));
         back.setAlphaf(Math.min(1, Math.max(0, keep(s))));
+        if (blurA) back.setImageFilter(blur);
         g.drawImage(last, 0, 0, back);
         g.restore();
       } else g.drawColor(Skia.Color("#000000"));
@@ -264,7 +284,7 @@ function readWarp(r: Reader, v: unknown, path: string, sw: number, sh: number) {
   const tex: { x: number; y: number }[] = pos.map((p) => ({ x: p.x, y: p.y }));
   const cx = sw / 2, cy = sh / 2;
   return {
-    draw(g: SkCanvas, last: SkImage, s: Scope, zoom: number, rotate: number, keep: number) {
+    draw(g: SkCanvas, last: SkImage, s: Scope, zoom: number, rotate: number, keep: number, blur: SkImageFilter | null = null) {
       for (let i = 0; i < at.length; i++) {
         const a = at[i];
         s.x = a.x; s.y = a.y; s.rad = a.rad; s.ang = a.ang;
@@ -276,6 +296,7 @@ function readWarp(r: Reader, v: unknown, path: string, sw: number, sh: number) {
       }
       paint.setShader(last.makeShaderOptions(TileMode.Clamp, TileMode.Clamp, FilterMode.Linear, MipmapMode.None));
       paint.setAlphaf(keep);
+      paint.setImageFilter(blur);
       g.drawVertices(Skia.MakeVertices(VertexMode.Triangles, pos, tex, undefined, idx), BlendMode.SrcOver, paint);
     },
   };
@@ -376,7 +397,7 @@ function perChannelLayer(r: Reader, o: Json, path: string): Layer {
  * a group.
  */
 function waveformLayer(r: Reader, o: Json, path: string): Layer {
-  r.keys(o, path, ["type", "source", "shape", "group", "x", "y", "length", "angle", "radius", "amp", "alpha", "width", "color", "flash"]);
+  r.keys(o, path, ["type", "source", "shape", "group", "x", "y", "length", "angle", "radius", "amp", "alpha", "width", "color", "hue", "flash"]);
   const source = o.source ?? "mix";
   if (source !== "mix" && source !== "channels") throw new PresetError(`${path}.source`, 'expected "mix" or "channels"');
   const shape = o.shape ?? "line";
@@ -398,6 +419,8 @@ function waveformLayer(r: Reader, o: Json, path: string): Layer {
   const alpha = r.expr(o.alpha, `${path}.alpha`, ex, per ? "0.4 + vu*0.6" : 0.9);
   const width = r.expr(o.width, `${path}.width`, ex, 2);
   const color = r.color(o.color, `${path}.color`, per ? "instrument" : "#ffffff");
+  if (o.color !== undefined && o.hue !== undefined) throw new PresetError(`${path}.hue`, 'either "color" or "hue", not both');
+  const hue = o.hue === undefined ? null : r.expr(o.hue, `${path}.hue`, ex);
   const flashes = flasher(readFlash(r, o.flash, `${path}.flash`, 0.9));
   const lastPitch: number[] = [];
   const stroke = Skia.Paint();
@@ -429,7 +452,7 @@ function waveformLayer(r: Reader, o: Json, path: string): Layer {
       p.close();
     }
     stroke.setStrokeWidth(width(s) * ctx.k);
-    stroke.setColor(Skia.Color(colorOf(color, ins)));
+    stroke.setColor(Skia.Color(hue ? hueHex(hue(s)) : colorOf(color, ins)));
     stroke.setAlphaf(Math.min(1, Math.max(0, alpha(s))));
     c.drawPath(p, stroke);
   };
@@ -459,6 +482,35 @@ function waveformLayer(r: Reader, o: Json, path: string): Layer {
       const g = 1 / Math.sqrt(chs.length);
       for (let j = 0; j < n; j++) mix[j] = Math.max(-1, Math.min(1, mix[j] * g));
       drawWave(c, mix, s, ctx, f.instrument[loud] ?? 0);
+    },
+  };
+}
+
+/**
+ * A colour laid over the whole view (AVS's colour modifier): with its blend (by default "color":
+ * what is under it takes the colour's hue and saturation, keeping its lightness), it tints,
+ * darkens ("multiply"), lightens ("screen") or recolours ("hue", "overlay" ...) everything drawn
+ * before it in the same picture.
+ */
+function tintLayer(r: Reader, o: Json, path: string): Layer {
+  r.keys(o, path, ["type", "color", "hue", "saturation", "lightness", "alpha"]);
+  if (o.color !== undefined && o.hue !== undefined) throw new PresetError(`${path}.hue`, 'either "color" or "hue", not both');
+  if (o.color !== undefined && (typeof o.color !== "string" || !/^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(o.color))) throw new PresetError(`${path}.color`, 'expected a colour like "#22d36b"');
+  const color = (o.color as string | undefined) ?? null;
+  const hue = o.hue === undefined ? null : r.expr(o.hue, `${path}.hue`);
+  if (!color && !hue) throw new PresetError(path, 'expected "color" or "hue"');
+  const sat = r.expr(o.saturation, `${path}.saturation`, [], 0.85);
+  const light = r.expr(o.lightness, `${path}.lightness`, [], 0.5);
+  const alpha = r.expr(o.alpha, `${path}.alpha`, [], 1);
+  const paint = Skia.Paint();
+  return {
+    draw(c, _f, s, ctx) {
+      const a = Math.min(1, Math.max(0, alpha(s)));
+      if (a <= 0) return;
+      const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+      paint.setColor(Skia.Color(color ?? hueHex(hue!(s), clamp01(sat(s)), clamp01(light(s)))));
+      paint.setAlphaf(a);
+      c.drawRect(Skia.XYWHRect(0, 0, ctx.w, ctx.h), paint);
     },
   };
 }
@@ -558,7 +610,7 @@ type Shape = { lets: [string, Fn][]; x: Fn; y: Fn; z: Fn };
  * turns, and draws back to front with perspective.
  */
 function pointsLayer(r: Reader, o: Json, path: string): Layer {
-  r.keys(o, path, ["type", "count", "channel", "shapes", "morph", "flash", "spread", "rotate", "radius", "size", "color", "sprite"]);
+  r.keys(o, path, ["type", "count", "channel", "shapes", "morph", "flash", "spread", "rotate", "radius", "size", "color", "hue", "sprite"]);
   const N = Math.round(r.num(o.count, `${path}.count`, 96, 1, LIMITS.points));
   const POINT = ["i", "n"];
   const channelOf = r.expr(o.channel, `${path}.channel`, POINT, "mod(i, channels)");
@@ -607,6 +659,9 @@ function pointsLayer(r: Reader, o: Json, path: string): Layer {
   const radius = r.expr(o.radius, `${path}.radius`, [], 0.4);
   const size = r.expr(o.size, `${path}.size`, CHANNEL, 16);
   const color = r.color(o.color, `${path}.color`, "instrument");
+  if (o.color !== undefined && o.hue !== undefined) throw new PresetError(`${path}.hue`, 'either "color" or "hue", not both');
+  // (in 48 steps round the wheel: each colour of ball is a picture made once)
+  const hueFn = o.hue === undefined ? null : r.expr(o.hue, `${path}.hue`, [...CHANNEL, "n"]);
   if (o.sprite !== undefined && o.sprite !== "glow") throw new PresetError(`${path}.sprite`, 'expected "glow"');
 
   const sprites: Record<string, SkImage | null> = {};
@@ -623,7 +678,7 @@ function pointsLayer(r: Reader, o: Json, path: string): Layer {
   const ball = Skia.Paint();
   const src = Skia.XYWHRect(0, 0, 64, 64);
   let from = 0, to = 0, m = 1, lastOrder = -1;
-  const pts = Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0, ch: 0 }));
+  const pts = Array.from({ length: N }, (_, i) => ({ x: 0, y: 0, z: 0, ch: 0, i }));
   const place = (sh: Shape, s: Scope, out: number[]) => {
     for (const [name, fn] of sh.lets) s[name] = fn(s);
     out[0] = sh.x(s);
@@ -667,12 +722,13 @@ function pointsLayer(r: Reader, o: Json, path: string): Layer {
       const order = pts.slice().sort((p1, p2) => p1.z - p2.z);
       const unit = Math.min(ctx.w, ctx.h) / 400;
       for (const p of order) {
-        const img = sprite(colorOf(color, f.instrument[p.ch] ?? 0));
-        if (!img) continue;
+        s.i = p.i;
         s.ch = p.ch;
         s.vu = f.vu[p.ch] ?? 0;
         s.flash = fl[p.ch] ?? 0;
         s.ins = f.instrument[p.ch] ?? 0;
+        const img = sprite(hueFn ? hueHex(Math.round(hueFn(s) * 48) / 48) : colorOf(color, f.instrument[p.ch] ?? 0));
+        if (!img) continue;
         const k = 1.6 / (2.4 - p.z), sz = size(s) * k * unit;
         ball.setAlphaf(Math.min(1, 0.5 + k * 0.35));
         c.drawImageRect(img, src, Skia.XYWHRect(ctx.w / 2 + p.x * R * k - sz / 2, ctx.h / 2 + p.y * R * k - sz / 2, sz, sz), ball);
@@ -1028,11 +1084,14 @@ function ribbonLayer(r: Reader, o: Json, path: string): Layer {
  * with their life and are drawn as dots in the note's instrument colour.
  */
 function sparksLayer(r: Reader, o: Json, path: string): Layer {
-  r.keys(o, path, ["type", "max", "gravity", "bursts", "life", "alpha", "radius", "color"]);
+  r.keys(o, path, ["type", "max", "gravity", "bursts", "life", "alpha", "radius", "color", "hue"]);
   const max = Math.round(r.num(o.max, `${path}.max`, 240, 1, 2000));
   const gravity = r.num(o.gravity, `${path}.gravity`, 14, -1000, 1000);
   const color = r.color(o.color, `${path}.color`, "instrument");
   const BURST = [...NOTE, "px"];
+  if (o.color !== undefined && o.hue !== undefined) throw new PresetError(`${path}.hue`, 'either "color" or "hue", not both');
+  // (worked out when a spark is born, from the note that threw it)
+  const hue = o.hue === undefined ? null : r.expr(o.hue, `${path}.hue`, BURST);
   const burstsSrc = o.bursts ?? [
     { count: 6, x: "px + (rand() - 0.5)*14", y: "h*0.10 + rand()*h*0.2", vx: "(rand() - 0.5)*22", vy: "26 + rand()*55", size: "1.2 + rand()*2.2" },
     { count: 1, when: "pitch < 36", x: "px", y: "h*0.78", vx: 0, vy: -6, size: "26 + rand()*20" },
@@ -1074,7 +1133,7 @@ function sparksLayer(r: Reader, o: Json, path: string): Layer {
             next = (next + 1) % max;
             p.x = b.x(s); p.y = b.y(s); p.vx = b.vx(s); p.vy = b.vy(s); p.size = b.size(s);
             p.life = 1;
-            p.col = col;
+            p.col = hue ? hueHex(hue(s)) : col;
           }
         }
       }
@@ -1096,7 +1155,7 @@ function sparksLayer(r: Reader, o: Json, path: string): Layer {
   };
 }
 
-const LAYER_TYPES = ["clear", "fade", "gradient", "stars", "rings", "beams", "feedback", "perChannel", "ribbon", "points", "sparks", "rain"];
+const LAYER_TYPES = ["clear", "fade", "gradient", "stars", "rings", "beams", "feedback", "perChannel", "ribbon", "points", "sparks", "rain", "waveform", "shape", "tint"];
 
 function readLayers(r: Reader, v: unknown, path: string, size: VisualSize, depth: number): Layer[] {
   if (!Array.isArray(v) || !v.length) throw new PresetError(path, "expected a list of at least one layer");
@@ -1105,7 +1164,9 @@ function readLayers(r: Reader, v: unknown, path: string, size: VisualSize, depth
     const lp = `${path}[${i}]`;
     const o0 = r.obj(lv, lp);
     // "blend": how the layer is laid over what is under it (every layer can have one)
-    const { blend, ...o } = o0;
+    const { blend: b0, ...o } = o0;
+    // (a tint colours what is under it by default)
+    const blend = b0 === undefined && o.type === "tint" ? "color" : b0;
     const layer = readLayer(r, o, lp, size, depth);
     if (blend === undefined || blend === "normal") return layer;
     if (typeof blend !== "string" || !(blend in BLENDS)) throw new PresetError(`${lp}.blend`, `expected one of ${Object.keys(BLENDS).join(", ")}`);
@@ -1129,6 +1190,16 @@ const BLENDS: Record<string, BlendMode> = {
   lighten: BlendMode.Lighten,
   darken: BlendMode.Darken,
   difference: BlendMode.Difference,
+  exclusion: BlendMode.Exclusion,
+  overlay: BlendMode.Overlay,
+  softLight: BlendMode.SoftLight,
+  hardLight: BlendMode.HardLight,
+  colorDodge: BlendMode.ColorDodge,
+  colorBurn: BlendMode.ColorBurn,
+  hue: BlendMode.Hue,
+  saturation: BlendMode.Saturation,
+  color: BlendMode.Color,
+  luminosity: BlendMode.Luminosity,
 };
 
 function readLayer(r: Reader, o: Json, lp: string, size: VisualSize, depth: number): Layer {
@@ -1148,6 +1219,7 @@ function readLayer(r: Reader, o: Json, lp: string, size: VisualSize, depth: numb
       case "sparks": return sparksLayer(r, o, lp);
       case "waveform": return waveformLayer(r, o, lp);
       case "shape": return shapeLayer(r, o, lp);
+      case "tint": return tintLayer(r, o, lp);
       default: throw new PresetError(`${lp}.type`, `expected one of ${LAYER_TYPES.join(", ")}`);
     }
   }
@@ -1178,17 +1250,19 @@ export function loadPreset(json: unknown, opts: { builtin?: boolean } = {}): Vis
   }
   if (o.id !== undefined && (typeof o.id !== "string" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(o.id))) throw new PresetError("id", "letters a-z, digits, . _ - (up to 64)");
   // the bands' borders and smoothing ("audio"), and groups of instruments / channels ("groups")
-  let bassBelow = 36, trebleFrom = 60, smoothing = 0.85;
+  let bassBelow = 36, trebleFrom = 60, smoothing = 0.85, beatRows = 4, barRows = 16;
   if (o.audio !== undefined) {
     const ao = r0.obj(o.audio, "audio");
-    r0.keys(ao, "audio", ["bassBelow", "trebleFrom", "smoothing"]);
+    r0.keys(ao, "audio", ["bassBelow", "trebleFrom", "smoothing", "beatRows", "barRows"]);
     bassBelow = r0.num(ao.bassBelow, "audio.bassBelow", 36, 0, 120);
     trebleFrom = r0.num(ao.trebleFrom, "audio.trebleFrom", 60, bassBelow, 120);
     smoothing = r0.num(ao.smoothing, "audio.smoothing", 0.85, 0, 0.999);
+    beatRows = Math.round(r0.num(ao.beatRows, "audio.beatRows", 4, 1, 64));
+    barRows = Math.round(r0.num(ao.barRows, "audio.barRows", beatRows * 4, beatRows, 256));
   }
   type Group = { name: string; ins: Set<number> | null; chs: Set<number> | null; kinds: Set<string> | null };
   const groups: Group[] = [];
-  const names = [...GLOBAL, ...MUSIC];
+  const names = [...GLOBAL, ...MUSIC, ...BEAT];
   if (o.groups !== undefined) {
     const go = r0.obj(o.groups, "groups");
     const entries = Object.entries(go);
@@ -1223,7 +1297,7 @@ export function loadPreset(json: unknown, opts: { builtin?: boolean } = {}): Vis
     if (entries.length > LIMITS.vars) throw new PresetError("vars", `at most ${LIMITS.vars} variables`);
     for (const [vn] of entries) {
       if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(vn)) throw new PresetError("vars", `"${vn}" is not a valid name`);
-      if (names.includes(vn) || CHANNEL.includes(vn)) throw new PresetError("vars", `"${vn}" is already taken`);
+      if ((names.includes(vn) && !BEAT.includes(vn)) || CHANNEL.includes(vn) || vars.some((v) => v.name === vn)) throw new PresetError("vars", `"${vn}" is already taken`);
       names.push(vn);
     }
     const r = new Reader(names);
@@ -1252,7 +1326,29 @@ export function loadPreset(json: unknown, opts: { builtin?: boolean } = {}): Vis
     create(size: VisualSize): VisualState {
       const layers = build(size);
       const s: Scope = {};
-      for (const v of vars) s[v.name] = v.init;
+      // each variable's own value (one named like a beat value would otherwise read that instead)
+      const own: Record<string, number> = {};
+      for (const v of vars) s[v.name] = own[v.name] = v.init;
+      let lastRow = -1, lastOrder = -1, rowStart = 0, beatStart = -1e9, barStart = -1e9;
+      const beat = (f: VisualFrame) => {
+        const speed = f.speed && f.speed > 0 ? f.speed : 6, bpm = f.bpm && f.bpm >= 32 ? f.bpm : 125;
+        // a row lasts `speed` ticks, a tick 2.5 / bpm seconds
+        const rowTime = (speed * 2.5) / bpm;
+        if (f.row !== lastRow || f.order !== lastOrder) {
+          const jump = f.order !== lastOrder;
+          if (jump || Math.floor(f.row / beatRows) !== Math.floor(lastRow / beatRows)) beatStart = f.time;
+          if (jump || Math.floor(f.row / barRows) !== Math.floor(lastRow / barRows)) barStart = f.time;
+          rowStart = f.time;
+          lastRow = f.row;
+          lastOrder = f.order;
+        }
+        const inRow = Math.min(1, (f.time - rowStart) / rowTime);
+        s.rowTime = rowTime;
+        s.beat = Math.max(0, 1 - (f.time - beatStart) / (beatRows * rowTime));
+        s.bar = Math.max(0, 1 - (f.time - barStart) / (barRows * rowTime));
+        s.beatPhase = Math.min(1, ((f.row % beatRows) + inRow) / beatRows);
+        s.barPhase = Math.min(1, ((f.row % barRows) + inRow) / barRows);
+      };
       let lastTime = -1;
       const ctx: Ctx = { w: size.w, h: size.h, k: 1 };
       const lastPitch: number[] = [];
@@ -1316,7 +1412,11 @@ export function loadPreset(json: unknown, opts: { builtin?: boolean } = {}): Vis
           s.w = size.w;
           s.h = size.h;
           music(f);
-          for (const v of vars) s[v.name] = v.set ? v.set(s) : s[v.name] + (v.add ? v.add(s) : 0);
+          beat(f);
+          for (const v of vars) {
+            s[v.name] = own[v.name];
+            s[v.name] = own[v.name] = v.set ? v.set(s) : own[v.name] + (v.add ? v.add(s) : 0);
+          }
           for (const l of layers) l.draw(c, f, s, ctx);
         },
       };

@@ -298,6 +298,90 @@ bad({ featherplayVisual: 1, name: "x", vars: { time: {} }, layers: [{ type: "cle
   console.log("ok feedback mirror");
 }
 
+// ---- the Winamp additions: beat values, tint, hue, blur
+{
+  const base = { time: 0, rows: [], energy: 0.5, order: 0, row: 0, title: "", notes: [], channels: [0, 1], vu: [0.5, 0.5], instrument: [1, 2], scopes: [Array(40).fill(0), Array(40).fill(0)], speed: 6, bpm: 125 };
+  const near = (a, b) => Math.abs(a - b) < 1e-6;
+  // a fade layer whose alpha shows a value (x 0.1, kept under 1)
+  const probe = (expr, extra = {}) => {
+    const p = loadPreset({ featherplayVisual: 1, name: "x", ...extra, layers: [{ type: "fade", alpha: `(${expr})/10` }] });
+    const st = p.create({ w: 100, h: 100, scale: 1 });
+    return (f) => {
+      const log = [];
+      st.draw(fake.Canvas(log, "s"), { ...base, ...f });
+      return log.find((l) => l[1] === "drawRect")[3].alpha * 10;
+    };
+  };
+  // speed 6 at 125 BPM: a row is 0.12 s; a beat 4 rows (0.48 s), a bar 16 rows (1.92 s)
+  let v = probe("beat");
+  assert.ok(near(v({ time: 0, row: 0 }), 1));
+  assert.ok(near(v({ time: 0.24, row: 2 }), 0.5));
+  assert.ok(near(v({ time: 0.48, row: 4 }), 1)); // the next beat
+  v = probe("bar");
+  v({ time: 0, row: 0 });
+  assert.ok(near(v({ time: 0.48, row: 4 }), 0.75));
+  assert.ok(near(v({ time: 0.6, row: 0, order: 1 }), 1)); // a new pattern starts a bar
+  v = probe("beatPhase*10");
+  assert.ok(near(v({ time: 0, row: 0 }), 0));
+  assert.ok(near(v({ time: 0.24, row: 2 }), (2 / 4) * 10)); // row 2 starts
+  assert.ok(near(v({ time: 0.3, row: 2 }), ((2 + 0.5) / 4) * 10)); // half way through it
+  assert.ok(near(probe("rowTime*10")({ speed: 3, bpm: 150 }), 0.5)); // 3 * 2.5 / 150 = 0.05 s
+  // 3 rows a beat, from "audio"
+  v = probe("beat", { audio: { beatRows: 3 } });
+  v({ time: 0, row: 0 });
+  assert.ok(near(v({ time: 0.36, row: 3 }), 1));
+  // a preset's own variable named beat wins, and keeps its own value from frame to frame
+  v = probe("beat", { vars: { beat: { add: 1 } } });
+  assert.ok(near(v({ time: 0, row: 0 }), 1));
+  assert.ok(near(v({ time: 0.5, row: 4 }), 2));
+  bad({ featherplayVisual: 1, name: "x", vars: { energy: { add: 1 } }, layers: [{ type: "clear" }] }, '"energy" is already taken');
+  bad({ featherplayVisual: 1, name: "x", audio: { beatRows: 0 }, layers: [{ type: "clear" }] }, "audio.beatRows");
+
+  const draw = (layers, f = {}) => {
+    const p = loadPreset({ featherplayVisual: 1, name: "x", layers });
+    const st = p.create({ w: 200, h: 100, scale: 1 });
+    const log = [];
+    st.draw(fake.Canvas(log, "s"), { ...base, ...f });
+    return log;
+  };
+  // tint: the whole view, "color" blend by default; a hue with its saturation and lightness
+  let log = draw([{ type: "tint", color: "#3366ff", alpha: 0.5 }]);
+  assert.strictEqual(log.find((l) => l[1] === "saveLayer")[2].blend, 27);
+  const rect = log.find((l) => l[1] === "drawRect");
+  assert.deepStrictEqual([rect[2], rect[3].color, rect[3].alpha], [{ x: 0, y: 0, w: 200, h: 100 }, "#3366ff", 0.5]);
+  log = draw([{ type: "tint", hue: 0, saturation: 1, lightness: 0.5, blend: "multiply" }]);
+  assert.strictEqual(log.find((l) => l[1] === "saveLayer")[2].blend, 24);
+  assert.strictEqual(log.find((l) => l[1] === "drawRect")[3].color, "#ff0000");
+  assert.strictEqual(draw([{ type: "tint", color: "#ffffff", alpha: 0 }]).filter((l) => l[1] === "drawRect").length, 0);
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "tint" }] }, '"color" or "hue"');
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "tint", color: "#fff", hue: 0 }] }, "layers[0].hue");
+  // hue on waveform (per channel), sparks (from the note) and points (48 steps)
+  log = draw([{ type: "waveform", source: "channels", hue: "i/3" }]);
+  assert.deepStrictEqual(log.filter((l) => l[1] === "drawPath").map((l) => l[3].color), ["#f04242", "#42f042"]);
+  log = draw([{ type: "sparks", bursts: [{ count: 1, y: 50 }], hue: "pitch == 48 ? 0 : 0.5" }], { notes: [{ ch: 0, ins: 1, pitch: 48 }] });
+  assert.strictEqual(log.find((l) => l[1] === "drawCircle")[5].color, "#f04242");
+  // (each colour of ball is a picture made once: count the gradients made for them)
+  const made = fake.Skia.Shader.MakeRadialGradient;
+  const balls = new Set();
+  fake.Skia.Shader.MakeRadialGradient = (...a) => (balls.add(a[2][1]), made(...a));
+  draw([{ type: "points", count: 96, shapes: [{ x: "cos(i)", y: "sin(i)", z: 0 }], hue: "i/n + 0.001", sprite: "glow" }]);
+  fake.Skia.Shader.MakeRadialGradient = made;
+  assert.ok(balls.size <= 48 && balls.size > 40, `${balls.size} ball colours`);
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "points", shapes: [{ x: 0, y: 0, z: 0 }], color: "#ffffff", hue: 0 }] }, "layers[0].hue");
+  // blur: the last picture is laid down blurred (radius in points, times the surface's scale)
+  for (const warp of [undefined, { grid: 4 }]) {
+    const p = loadPreset({ featherplayVisual: 1, name: "x", layers: [{ type: "feedback", resolution: 100, blur: 2, ...(warp ? { warp } : {}), layers: [{ type: "clear" }] }] });
+    const sl2 = [];
+    fake.setSurfaceLog(sl2);
+    const st = p.create({ w: 200, h: 100, scale: 1 });
+    st.draw(fake.Canvas([], "s"), base);
+    st.draw(fake.Canvas([], "s"), base);
+    const op = sl2.find((l) => l[1] === (warp ? "drawVertices" : "drawImage"));
+    assert.deepStrictEqual(op[op.length - 1].filter, { blur: [1, 1] }, JSON.stringify(op)); // 2 points at half scale
+  }
+  console.log("ok beat, tint, hue, blur");
+}
+
 // ---- kinds from names (players without the core's guesses)
 {
   const { kindFromName, songKinds } = require(out("visuals/kinds.js"));

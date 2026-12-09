@@ -117,6 +117,21 @@ The bands' borders and the smoothing are set with `"audio"` (pitch in semitones 
 | `bassBelow` | notes below this are bass (default 36 = C-3) |
 | `trebleFrom` | notes from this up are treble (default 60 = C-5); mid is between |
 | `smoothing` | how smooth `...Att` is, 0..0.999 (higher = slower, default 0.85) |
+| `beatRows` | rows in a beat (default 4) |
+| `barRows` | rows in a bar (default 4 beats) |
+
+### The beat (`beat`, `bar` and so on)
+
+Featherplay knows the score, so the beat is not guessed from the sound: it is counted from the rows, and the song's speed and BPM give each row's length.
+
+| Name | Contents |
+|---|---|
+| `beat` | 1 when a beat starts, falling to 0 over the beat (a beat is `beatRows` rows; a new pattern starts one too) |
+| `bar` | the same for a bar (`barRows` rows, and every new pattern) |
+| `beatPhase`, `barPhase` | how far into the beat / bar, 0..1, moving smoothly through each row |
+| `rowTime` | a row's length in seconds (speed × 2.5 / BPM; it changes when the song changes speed) |
+
+`beat` falls in a straight line; `pow(beat, 4)` makes a sharp flash, `beat > 0.9` a pulse for the first tenth of the beat. Presets written before these were built in may have variables named `beat` and so on: their own variables are used (see "Variables").
 
 ### Groups of instruments or channels (`groups`)
 
@@ -160,9 +175,11 @@ With more than one of `kind`, `instruments` and `channels`, only what fits all o
 
 Variables are calculated at the start of each frame, in the order written; up to 32.
 
+A variable cannot take a built-in name, except the beat values (`beat`, `bar`, `beatPhase`, `barPhase`, `rowTime`): a preset that made its own `beat` before they were built in keeps working, with its own.
+
 ## Layers
 
-Any layer can have a `"blend"`, how it is laid over what is under it: `"normal"` (default), `"additive"` (added up: for light on light), `"screen"`, `"multiply"`, `"lighten"`, `"darken"`, `"difference"`.
+Any layer can have a `"blend"`, how it is laid over what is under it: `"normal"` (default), `"additive"` (added up: for light on light), `"screen"`, `"multiply"`, `"lighten"`, `"darken"`, `"difference"`, `"exclusion"`, `"overlay"`, `"softLight"`, `"hardLight"`, `"colorDodge"`, `"colorBurn"`, and the colour ones `"hue"`, `"saturation"`, `"color"`, `"luminosity"` (the layer's hue, saturation, both, or lightness over what is under it).
 
 ### `clear`: fill the view
 
@@ -187,6 +204,7 @@ Draws its own `layers` on a smaller surface that keeps the last frame; every fra
 | `rotate` | turn per frame in radians (expression) |
 | `keep` | how much of the last picture stays, 0..1 (default 0.93) |
 | `fade` | black painted over each frame (default 0.06) |
+| `blur` | blurs the last picture each time it is laid down again (AVS's blur): a radius in points of the view, up to 32 (expression, default none). What stays softens more and more: fire and liquid look right with 1–2 |
 | `resolution` | pixels on the surface's long side (64–1024, default 480); inside, `w` and `h` are the surface's size, so positions and sizes written with them fit it |
 | `warp` | bends the last picture point by point (see below) |
 | `mirror` | a kaleidoscope: 2–16 (see below) |
@@ -271,6 +289,7 @@ Places `count` points in one of the `shapes`; on a new song position (order) the
 | `radius` | the cloud's size, part of the view's short side (expression) |
 | `size` | the balls' size (per channel, expression) |
 | `color` | `"instrument"` or `"#rrggbb"` |
+| `hue` | instead of `color`: a hue (per point, expression; `i`, `n` and the channel's values can be used), in 48 steps round the wheel |
 | `sprite` | the ball's picture; only `"glow"` for now |
 
 A shape (one of `shapes`):
@@ -363,6 +382,7 @@ For each note, particles start as each of the `bursts` says; they fall with grav
 | `gravity` | added to `vy` per second (default 14) |
 | `life`, `alpha`, `radius` | particle expressions (`size`, `life` = 1 → 0): life lost per second, strength, radius |
 | `color` | colour (default `"instrument"`) |
+| `hue` | instead of `color`: a hue, worked out when a particle is born (note expression: `pitch / 12` gives each note of the scale its own colour) |
 
 ### `waveform`: the waveform as a line or a circle
 
@@ -378,6 +398,7 @@ Draws the channels' waveforms (as the player sees them, 40 points each).
 | `radius` | a circle's radius, part of the view's short side (expression, default 0.25) |
 | `amp` | the wave's height: part of the short side for a line, part of the radius for a circle (expression) |
 | `alpha`, `width`, `color` | strength, line width (default 2), colour (`"#rrggbb"`, or `"instrument"`: with `"mix"`, the loudest channel's instrument) |
+| `hue` | instead of `color`: a hue (expression; per channel with `"channels"`), e.g. `time*0.1` for MilkDrop's drifting colours |
 | `flash` | with `"channels"`: how `flash` falls |
 
 With `"channels"`, the expressions can use the channel's values (`i`, `ch`, `vu`, `flash`, `ins`, `pitch`), as in `perChannel`. The built-in "Scope" visual is made of a faint wave per channel and the mixed wave, inside a `feedback` for an afterglow.
@@ -408,6 +429,22 @@ Draws polygons (or stars) whose every value is an expression, like MilkDrop's cu
 ```
 
 `min(w, h) / w` keeps the ring round on a view that is not square.
+
+### `tint`: a colour over everything (AVS's colour modifier)
+
+Lays one colour over the whole view, with a blend: by default `"color"`, so what is under it takes the colour's hue and saturation and keeps its lightness. With `"blend": "multiply"` it darkens towards the colour, with `"screen"` it lightens, with `"hue"` it only turns the hues, with `"overlay"` it adds contrast.
+
+| Field | Contents |
+|---|---|
+| `color` | the colour (`"#rrggbb"`) |
+| `hue` | instead of `color`: a hue (expression), with `saturation` (default 0.85) and `lightness` (default 0.5), 0..1 |
+| `alpha` | strength (expression, default 1) |
+
+```json
+{ "type": "tint", "hue": "time*0.05", "alpha": "0.3 + beat*0.3" }
+```
+
+It colours what was drawn before it in the same picture: put it last, or inside a `feedback` to colour the trails too.
 
 ## Limits
 

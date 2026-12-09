@@ -91,6 +91,8 @@ export default function VisualView({ module, info, channels }: Props) {
         channels: chans,
         order: st.order,
         row: st.row,
+        speed: st.speed,
+        bpm: st.bpm,
         title: info.title.trim(),
       };
       const canvas = recorder.beginRecording(bounds);
