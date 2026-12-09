@@ -1,0 +1,55 @@
+{
+  "featherplayVisual": 1,
+  "id": "color-shift",
+  "name": { "ja": "カラーシフト", "en": "Color shift" },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "groups": { "drums": { "kind": "drums" } },
+  "vars": {
+    "bars": { "add": "bar >= 1 ? 1 : 0" },
+    "turn": { "add": "0.004 + energy*0.012" }
+  },
+  "layers": [
+    {
+      "type": "feedback",
+      "keep": 0.96,
+      "fade": 0.02,
+      "resolution": 420,
+      "warp": {
+        "grid": 20,
+        "rotate": "(0.02 + midAtt*0.02) * pow(1 - rad, 2)",
+        "zoom": "1.006 + drumsAtt*0.02*sin(rad*12 - time*6)"
+      },
+      "layers": [
+        {
+          "type": "shape",
+          "count": 6,
+          "sides": 6,
+          "inner": 0.5,
+          "x": "0.5 + cos(i/n*tau + turn)*0.27*min(w, h)/w",
+          "y": "0.5 + sin(i/n*tau + turn)*0.27*min(w, h)/h",
+          "radius": "0.035 + bassAtt*0.03",
+          "angle": "turn*3",
+          "color": "#9a9a9a",
+          "edge": "#202020",
+          "alpha": 0.9,
+          "border": "#ffffff",
+          "borderAlpha": 0.6,
+          "width": 1.5
+        },
+        {
+          "type": "waveform",
+          "shape": "circle",
+          "radius": "0.13 + bassAtt*0.05",
+          "amp": "0.4 + energy*0.4",
+          "angle": "-turn*2",
+          "width": 2.5,
+          "color": "#c8c8c8",
+          "alpha": 0.9
+        }
+      ]
+    },
+    { "type": "tint", "hue": "bars*0.29 + time*0.01", "saturation": 0.9, "alpha": 0.95 },
+    { "type": "tint", "color": "#ffffff", "blend": "overlay", "alpha": "pow(beat, 2)*0.4" }
+  ]
+}

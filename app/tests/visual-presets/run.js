@@ -473,7 +473,8 @@ console.log("all ok");
 
 // ---- swirl (the feedback warp, a sample in docs/visuals), scope (waveform), kaleido (shape), with kind groups;
 // then the MilkDrop- and AVS-style ones (each must draw every frame with no NaN or Infinity in a drawing call)
-for (const id of ["swirl", "scope", "kaleido", "superscope", "tracker-fire", "liquid-neon"]) {
+for (const id of ["swirl", "scope", "kaleido", "superscope", "tracker-fire", "liquid-neon", "blaze", "prism", "color-shift",
+  "beat-counter", "full-course"]) {
   const sw = loadPreset(id === "swirl" ? require(path.join(here, "../../docs/visuals/swirl.json")) : P(`${id}.json`), { builtin: true });
   assert.strictEqual(sw.id, id);
   const log = [];

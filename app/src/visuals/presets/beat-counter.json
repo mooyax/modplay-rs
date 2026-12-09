@@ -1,0 +1,98 @@
+{
+  "featherplayVisual": 1,
+  "id": "beat-counter",
+  "name": {
+    "ja": "ビートカウンター",
+    "en": "Beat counter"
+  },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "audio": {
+    "beatRows": 4,
+    "barRows": 16
+  },
+  "vars": {
+    "bars": {
+      "add": "bar >= 1 ? 1 : 0"
+    },
+    "dir": {
+      "set": "mod(bars, 2)*2 - 1"
+    }
+  },
+  "layers": [
+    {
+      "type": "feedback",
+      "zoom": 1.015,
+      "keep": 0.72,
+      "fade": 0.12,
+      "blur": 0.75,
+      "resolution": 420,
+      "layers": [
+        {
+          "type": "shape",
+          "count": 5,
+          "sides": "3 + mod(bars, 4)",
+          "radius": "0.06 + (i + beatPhase)*0.085",
+          "angle": "(barPhase*tau + i*0.25)*dir",
+          "hue": "bars*0.17 + i*0.03",
+          "alpha": 0,
+          "border": "#ffffff",
+          "borderAlpha": "(1 - (i + beatPhase)/n)*0.95",
+          "width": "3 - i*0.4"
+        },
+        {
+          "type": "shape",
+          "sides": 48,
+          "radius": "0.1 + (1 - bar)*0.62",
+          "hue": "bars*0.17 + 0.5",
+          "alpha": 0,
+          "border": "#ffffff",
+          "borderAlpha": "pow(bar, 2)*0.9",
+          "width": "1 + bar*5"
+        }
+      ]
+    },
+    {
+      "type": "shape",
+      "sides": "3 + mod(bars, 4)",
+      "radius": "0.045 + pow(beat, 2)*0.04",
+      "angle": "barPhase*tau*dir",
+      "hue": "bars*0.17",
+      "edge": "#000000",
+      "alpha": 0.95,
+      "border": "#ffffff",
+      "borderAlpha": 0.9,
+      "width": "1.5 + beat*2"
+    },
+    {
+      "type": "shape",
+      "count": 48,
+      "sides": 8,
+      "x": "0.5 + cos(i/n*tau - pi/2)*0.42*min(w, h)/w",
+      "y": "0.5 + sin(i/n*tau - pi/2)*0.42*min(w, h)/h",
+      "radius": "(i + 0.5)/n <= barPhase ? 0.009 : 0.005",
+      "hue": "bars*0.17",
+      "alpha": "(i + 0.5)/n <= barPhase ? 0.95 : 0.2"
+    },
+    {
+      "type": "shape",
+      "count": 4,
+      "sides": 24,
+      "x": "0.5 + (i - 1.5)*0.075*min(w, h)/w",
+      "y": "0.5 + 0.55*min(w, h)/h",
+      "radius": "floor(barPhase*4) == i ? 0.02 + beat*0.012 : 0.014",
+      "color": "#ffffff",
+      "alpha": "floor(barPhase*4) == i ? 0.95 : 0.18"
+    },
+    {
+      "type": "waveform",
+      "angle": "beatPhase*pi*dir",
+      "length": 0.8,
+      "amp": "0.05 + energy*0.06",
+      "width": 2,
+      "hue": "bars*0.17 + 0.5",
+      "alpha": "0.25 + beat*0.5",
+      "blend": "additive"
+    }
+  ]
+}

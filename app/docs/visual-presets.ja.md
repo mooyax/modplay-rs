@@ -39,7 +39,7 @@
 }
 ```
 
-組み込みのプリセットは、ビジュアルの演出すべて（コッパーバー・残光の輪・ベクターボブ・パターンの雨・オーロラ・オシロ・万華鏡・スーパースコープ・トラッカー・ファイア・リキッドネオン）です（[`copper.json`](../src/visuals/presets/copper.json)、[`milk.json`](../src/visuals/presets/milk.json)、[`bobs.json`](../src/visuals/presets/bobs.json)）。もとのコード版（`copper.ts` など）と**まったく同じ描画**になることをテストで確かめています（`app/tests/visual-presets/run.js`）。
+組み込みのプリセットは、ビジュアルの演出すべて（コッパーバー・残光の輪・ベクターボブ・パターンの雨・オーロラ・オシロ・万華鏡・スーパースコープ・トラッカー・ファイア・リキッドネオン・ブレイズ・プリズム・カラーシフト・ビートカウンター・フルコース）です（[`copper.json`](../src/visuals/presets/copper.json)、[`milk.json`](../src/visuals/presets/milk.json)、[`bobs.json`](../src/visuals/presets/bobs.json)）。もとのコード版（`copper.ts` など）と**まったく同じ描画**になることをテストで確かめています（`app/tests/visual-presets/run.js`）。
 
 ## ファイルの形
 

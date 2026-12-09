@@ -1,0 +1,75 @@
+{
+  "featherplayVisual": 1,
+  "id": "blaze",
+  "name": {
+    "ja": "ブレイズ",
+    "en": "Blaze"
+  },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "groups": {
+    "drums": {
+      "kind": "drums"
+    }
+  },
+  "layers": [
+    {
+      "type": "feedback",
+      "keep": 0.965,
+      "fade": 0.02,
+      "blur": "1.25 + bassAtt*0.5",
+      "resolution": 320,
+      "warp": {
+        "grid": 16,
+        "dy": "-(0.009 + energy*0.008 + pow(beat, 3)*0.006)",
+        "dx": "0.0022*sin(y*13 + time*2.7) + 0.0011*sin(x*23 - time*4.1)",
+        "zoom": "1 + 0.012*(1 - y)"
+      },
+      "layers": [
+        {
+          "type": "sparks",
+          "max": 420,
+          "gravity": -30,
+          "bursts": [
+            {
+              "count": 5,
+              "x": "clamp(px + (rand() - 0.5)*40, w*0.06, w*0.94)",
+              "y": "h*(0.9 + rand()*0.08)",
+              "vx": "(rand() - 0.5)*30",
+              "vy": "-(50 + rand()*90)",
+              "size": "5 + rand()*8"
+            }
+          ],
+          "life": 0.75,
+          "alpha": "min(1, life)*0.32",
+          "radius": "size*(0.4 + life*0.6)",
+          "hue": "0.0 + rand()*0.07",
+          "blend": "additive"
+        },
+        {
+          "type": "waveform",
+          "y": 0.965,
+          "amp": "0.035 + energy*0.05",
+          "width": 3,
+          "hue": 0.09,
+          "alpha": 0.8,
+          "blend": "additive"
+        }
+      ]
+    },
+    {
+      "type": "gradient",
+      "colors": [
+        "#1a0a3a",
+        "#ff9050",
+        "#ffffff"
+      ],
+      "stops": [
+        0,
+        0.55,
+        1
+      ],
+      "blend": "multiply"
+    }
+  ]
+}
