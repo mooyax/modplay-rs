@@ -191,17 +191,6 @@
       "eas": {
         "projectId": "384f82b4-0d21-4dbc-b26b-c63a35a20ad9"
       }
-    },
-    "plugins": [
-      [
-        "expo-splash-screen",
-        {
-          "image": "./assets/splash-icon.png",
-          "imageWidth": 200,
-          "resizeMode": "contain",
-          "backgroundColor": "#071B3C"
-        }
-      ]
-    ]
+    }
   }
 }
