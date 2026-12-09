@@ -326,3 +326,6 @@ fn make_player(data: &[u8], rate: u32) -> Result<Box<dyn Player>, String> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

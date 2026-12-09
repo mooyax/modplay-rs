@@ -33,6 +33,14 @@ powershell -ExecutionPolicy Bypass -File mobile\build-mobile.ps1 -NoMod
 
 Rust の `cargo build --target ...` が使える環境なら、macOS や Linux でも同じ手順（各ターゲットで `cargo build --release` して `.a` を置く）で作れます。
 
+C API のテスト（IT・XM の読み込み、ループ、読み出し関数、壊れたデータ）は PC で動きます。`-NoMod` のビルドでは MOD のエンジンが外れるので、両方で流してください:
+
+```sh
+cd mobile/ahmod
+cargo test
+cargo test --no-default-features
+```
+
 ## 2. アプリに入れる
 
 1. `tracker/` を、Expo アプリの `modules/` の下にコピーします（例：`modules/tracker`）。Expo の autolinking が `expo-module.config.json` を見つけて組み込みます。

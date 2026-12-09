@@ -191,3 +191,5 @@ MilkyTracker 付属の実曲 5 曲で、再生位置は完全一致、音量比 
 ## ライセンス
 
 BSD 3-Clause です（`LICENSE` を参照）。ProTracker エンジンは pt2-clone、XM エンジンは ft2-clone（どちらも Olav Sørensen 氏、BSD 3-Clause）の派生物です。IT・S3M エンジンは OpenMPT（BSD 3-Clause）の式や表を使っています。それぞれの著作権表示を `LICENSE` に載せています。
+
+「Featherplay」という名前とそのアイコンは、このライセンスの対象外です。このコードから作ったアプリをほかの人が公開するときは、別の名前とアイコンを使ってください。`app/songs` の同梱曲は、それぞれの曲のライセンスに従います（`app/songs/CREDITS.md` を参照）。

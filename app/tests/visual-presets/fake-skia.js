@@ -7,7 +7,7 @@ function Paint() {
   return {
     _st: st,
     setColor(c) { st.color = c; }, setAlphaf(a) { st.alpha = a; }, setShader(s) { st.shader = s; },
-    setStyle(s) { st.style = s; }, setBlendMode(b) { st.blend = b; }, setStrokeWidth(w) { st.width = w; }, setAntiAlias(a) { st.aa = a; },
+    setStyle(s) { st.style = s; }, setBlendMode(b) { st.blend = b; }, setStrokeWidth(w) { st.width = w; }, setAntiAlias(a) { st.aa = a; }, setImageFilter(f) { if (f || st.filter) st.filter = f; },
   };
 }
 // drawing calls that carried a number that is not finite (NaN, Infinity), counted before the
@@ -58,10 +58,11 @@ const Skia = {
       };
     },
   },
+  ImageFilter: { MakeBlur: (sx, sy) => ({ blur: [sx, sy] }) },
   MakeVertices: (mode, positions, texs, colors, indices) => ({ mode, positions, texs, indices }),
   Path: { Make: () => { const ops = []; return { ops, moveTo: (x, y) => ops.push(["M", x, y]), lineTo: (x, y) => ops.push(["L", x, y]), close: () => ops.push(["Z"]) }; } },
   // one family has katakana (so both the kana pool and the fallback are exercised by name)
   FontMgr: { System: () => ({ matchFamilyStyle: (fam) => ({ fam }) }) },
   Font: (tf, size) => ({ size, getGlyphIDs: () => [tf && tf.fam === "Hiragino Sans" ? 7 : 0] }),
 };
-module.exports = { Skia, BlendMode: { SrcOver: 3, Plus: 12, Screen: 14, Darken: 16, Lighten: 17, Difference: 22, Multiply: 24 }, TileMode: { Clamp: 0, Mirror: 2 }, FilterMode: { Nearest: 0, Linear: 1 }, MipmapMode: { None: 0 }, VertexMode: { Triangles: 0 }, PaintStyle: { Fill: 0, Stroke: 1 }, Canvas, setSurfaceLog: (l) => (surfaceLog = l), nonFinite: () => nonFinite };
+module.exports = { Skia, BlendMode: { SrcOver: 3, Plus: 12, Screen: 14, Overlay: 15, Darken: 16, Lighten: 17, ColorDodge: 18, ColorBurn: 19, HardLight: 20, SoftLight: 21, Difference: 22, Exclusion: 23, Multiply: 24, Hue: 25, Saturation: 26, Color: 27, Luminosity: 28 }, TileMode: { Clamp: 0, Mirror: 2 }, FilterMode: { Nearest: 0, Linear: 1 }, MipmapMode: { None: 0 }, VertexMode: { Triangles: 0 }, PaintStyle: { Fill: 0, Stroke: 1 }, Canvas, setSurfaceLog: (l) => (surfaceLog = l), nonFinite: () => nonFinite };
