@@ -170,10 +170,17 @@ export default function PlayerScreen(p: Props) {
   // follow the song while the app is in front
   useEffect(() => {
     // (currentState can be "unknown" at first on iOS: only a known background state stops it)
-    let active = AppState.currentState !== "background" && AppState.currentState !== "inactive";
-    const sub = AppState.addEventListener("change", (s) => (active = s !== "background" && s !== "inactive"));
-    const timer = setInterval(() => {
-      if (!active) return;
+    // (in the background the timer stops altogether, and starts again on the way back)
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const sub = AppState.addEventListener("change", (s) => {
+      const active = s !== "background" && s !== "inactive";
+      if (active && !timer) timer = setInterval(step, 50);
+      if (!active && timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    });
+    const step = () => {
       const st = Modplay.status();
       if (!st) return;
       setStatus(st);
@@ -204,9 +211,11 @@ export default function PlayerScreen(p: Props) {
         sh.forEach((ch, i) => (m[ch] = sc[i]));
         setScopes(m);
       }
-    }, 50);
+    };
+    if (AppState.currentState !== "background" && AppState.currentState !== "inactive") timer = setInterval(step, 50);
     return () => {
-      clearInterval(timer);
+      if (timer) clearInterval(timer);
+      timer = null;
       sub.remove();
     };
   }, [view, nRows, info]);
