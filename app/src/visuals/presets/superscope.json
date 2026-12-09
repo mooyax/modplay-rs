@@ -1,0 +1,204 @@
+{
+  "featherplayVisual": 1,
+  "id": "superscope",
+  "name": {
+    "ja": "スーパースコープ",
+    "en": "Superscope"
+  },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "vars": {
+    "beat": {
+      "set": "floor(row/4) != floor(lastRow/4) ? 1 : beat*0.85"
+    },
+    "lastRow": {
+      "set": "row",
+      "init": -1
+    },
+    "turn": {
+      "add": "0.004 + energy*0.02 + beat*0.01"
+    }
+  },
+  "layers": [
+    {
+      "type": "feedback",
+      "zoom": "0.992 + beat*0.02",
+      "rotate": "-0.004 - trebleAtt*0.004",
+      "keep": 0.9,
+      "fade": 0.04,
+      "resolution": 480,
+      "layers": [
+        {
+          "type": "points",
+          "count": 256,
+          "shapes": [
+            {
+              "name": "sphere",
+              "let": {
+                "yy": "1 - 2*(i + 0.5)/n",
+                "rr": "sqrt(1 - yy*yy)",
+                "ph": "i*2.39996"
+              },
+              "x": "rr*cos(ph)",
+              "y": "yy",
+              "z": "rr*sin(ph)"
+            },
+            {
+              "name": "knot",
+              "let": {
+                "u": "i/n*tau",
+                "r": "0.62 + 0.3*cos(7*u)"
+              },
+              "x": "r*cos(3*u)",
+              "y": "r*sin(3*u)",
+              "z": "0.32*sin(7*u)"
+            },
+            {
+              "name": "helix",
+              "let": {
+                "k": "mod(i, 2)",
+                "u": "floor(i/2)/(n/2)",
+                "a": "u*tau*3 + k*pi"
+              },
+              "x": "cos(a)*0.55",
+              "y": "u*2 - 1",
+              "z": "sin(a)*0.55"
+            },
+            {
+              "name": "rose",
+              "let": {
+                "u": "i/n*tau",
+                "r": "cos(5*u)"
+              },
+              "x": "r*cos(u)",
+              "y": "r*sin(u)",
+              "z": "0.35*sin(3*u)"
+            },
+            {
+              "name": "tornado",
+              "let": {
+                "u": "i/n",
+                "a": "u*tau*9"
+              },
+              "x": "cos(a)*(0.15 + u*0.85)",
+              "y": "u*1.8 - 0.9",
+              "z": "sin(a)*(0.15 + u*0.85)"
+            },
+            {
+              "name": "lissajous",
+              "let": {
+                "u": "i/n*tau"
+              },
+              "x": "sin(3*u)",
+              "y": "sin(4*u + 0.5)",
+              "z": "sin(5*u + 1)"
+            }
+          ],
+          "morph": {
+            "on": "order",
+            "pick": "next",
+            "speed": "0.03 + beat*0.03"
+          },
+          "flash": {
+            "decay": 0.86
+          },
+          "spread": "1 + flash*0.55",
+          "rotate": {
+            "y": "turn*2",
+            "x": "sin(time*0.23)*0.7"
+          },
+          "radius": "0.34 + bassAtt*0.04 + beat*0.03",
+          "size": "7 + vu*14 + flash*12",
+          "color": "instrument",
+          "sprite": "glow",
+          "blend": "additive"
+        }
+      ]
+    },
+    {
+      "type": "points",
+      "count": 256,
+      "shapes": [
+        {
+          "name": "sphere",
+          "let": {
+            "yy": "1 - 2*(i + 0.5)/n",
+            "rr": "sqrt(1 - yy*yy)",
+            "ph": "i*2.39996"
+          },
+          "x": "rr*cos(ph)",
+          "y": "yy",
+          "z": "rr*sin(ph)"
+        },
+        {
+          "name": "knot",
+          "let": {
+            "u": "i/n*tau",
+            "r": "0.62 + 0.3*cos(7*u)"
+          },
+          "x": "r*cos(3*u)",
+          "y": "r*sin(3*u)",
+          "z": "0.32*sin(7*u)"
+        },
+        {
+          "name": "helix",
+          "let": {
+            "k": "mod(i, 2)",
+            "u": "floor(i/2)/(n/2)",
+            "a": "u*tau*3 + k*pi"
+          },
+          "x": "cos(a)*0.55",
+          "y": "u*2 - 1",
+          "z": "sin(a)*0.55"
+        },
+        {
+          "name": "rose",
+          "let": {
+            "u": "i/n*tau",
+            "r": "cos(5*u)"
+          },
+          "x": "r*cos(u)",
+          "y": "r*sin(u)",
+          "z": "0.35*sin(3*u)"
+        },
+        {
+          "name": "tornado",
+          "let": {
+            "u": "i/n",
+            "a": "u*tau*9"
+          },
+          "x": "cos(a)*(0.15 + u*0.85)",
+          "y": "u*1.8 - 0.9",
+          "z": "sin(a)*(0.15 + u*0.85)"
+        },
+        {
+          "name": "lissajous",
+          "let": {
+            "u": "i/n*tau"
+          },
+          "x": "sin(3*u)",
+          "y": "sin(4*u + 0.5)",
+          "z": "sin(5*u + 1)"
+        }
+      ],
+      "morph": {
+        "on": "order",
+        "pick": "next",
+        "speed": "0.03 + beat*0.03"
+      },
+      "flash": {
+        "decay": 0.86
+      },
+      "spread": "1 + flash*0.55",
+      "rotate": {
+        "y": "turn*2",
+        "x": "sin(time*0.23)*0.7"
+      },
+      "radius": "0.34 + bassAtt*0.04 + beat*0.03",
+      "size": "3 + vu*4 + flash*5",
+      "color": "#ffffff",
+      "sprite": "glow",
+      "blend": "additive"
+    }
+  ]
+}

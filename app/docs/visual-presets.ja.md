@@ -39,7 +39,7 @@
 }
 ```
 
-組み込みのプリセットは、ビジュアルの演出すべて（コッパーバー・残光の輪・ベクターボブ・パターンの雨・オーロラ・オシロ・万華鏡）です（[`copper.json`](../src/visuals/presets/copper.json)、[`milk.json`](../src/visuals/presets/milk.json)、[`bobs.json`](../src/visuals/presets/bobs.json)）。もとのコード版（`copper.ts` など）と**まったく同じ描画**になることをテストで確かめています（`app/tests/visual-presets/run.js`）。
+組み込みのプリセットは、ビジュアルの演出すべて（コッパーバー・残光の輪・ベクターボブ・パターンの雨・オーロラ・オシロ・万華鏡・スーパースコープ・トラッカー・ファイア・リキッドネオン）です（[`copper.json`](../src/visuals/presets/copper.json)、[`milk.json`](../src/visuals/presets/milk.json)、[`bobs.json`](../src/visuals/presets/bobs.json)）。もとのコード版（`copper.ts` など）と**まったく同じ描画**になることをテストで確かめています（`app/tests/visual-presets/run.js`）。
 
 ## ファイルの形
 
@@ -187,7 +187,7 @@ MilkDrop で使われる名前（`bass`、`mid`、`treble` など）を、**音�
 | `rotate` | 1フレームの回転（ラジアン、式可） |
 | `keep` | 前の絵をどれだけ残すか 0..1（既定 0.93） |
 | `fade` | 毎フレーム黒を重ねる濃さ（既定 0.06） |
-| `resolution` | 描画面の長い辺のピクセル数（64〜1024、既定 480） |
+| `resolution` | 描画面の長い辺のピクセル数（64〜1024、既定 480）。中のレイヤーでは `w`・`h` がこの描画面の大きさになるので、それを使って書いた位置や大きさは描画面に合います |
 | `warp` | 前の絵を点ごとにゆがめる（下を参照） |
 | `mirror` | 万華鏡にする：2〜16（下を参照） |
 | `spin` | `mirror` のとき：模様全体を回す角度（ラジアン、反時計回り、式可、既定 0） |

@@ -39,7 +39,7 @@ The app runs no code from outside: a new kind of layer is added to the app itsel
 }
 ```
 
-The built-in presets are all the effects of the Visual view (copper bars, afterglow, vector bobs, pattern rain, aurora, scope, kaleido) ([`copper.json`](../src/visuals/presets/copper.json), [`milk.json`](../src/visuals/presets/milk.json), [`bobs.json`](../src/visuals/presets/bobs.json)). A test checks that they draw **exactly the same** as the code versions they replaced (`copper.ts` and so on) (`app/tests/visual-presets/run.js`).
+The built-in presets are all the effects of the Visual view (copper bars, afterglow, vector bobs, pattern rain, aurora, scope, kaleido, superscope, tracker fire, liquid neon) ([`copper.json`](../src/visuals/presets/copper.json), [`milk.json`](../src/visuals/presets/milk.json), [`bobs.json`](../src/visuals/presets/bobs.json)). A test checks that they draw **exactly the same** as the code versions they replaced (`copper.ts` and so on) (`app/tests/visual-presets/run.js`).
 
 ## The file
 
@@ -187,7 +187,7 @@ Draws its own `layers` on a smaller surface that keeps the last frame; every fra
 | `rotate` | turn per frame in radians (expression) |
 | `keep` | how much of the last picture stays, 0..1 (default 0.93) |
 | `fade` | black painted over each frame (default 0.06) |
-| `resolution` | pixels on the surface's long side (64–1024, default 480) |
+| `resolution` | pixels on the surface's long side (64–1024, default 480); inside, `w` and `h` are the surface's size, so positions and sizes written with them fit it |
 | `warp` | bends the last picture point by point (see below) |
 | `mirror` | a kaleidoscope: 2–16 (see below) |
 | `spin` | with `mirror`: turns the whole pattern, radians counter-clockwise (expression, default 0) |

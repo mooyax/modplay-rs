@@ -287,6 +287,14 @@ bad({ featherplayVisual: 1, name: "x", vars: { time: {} }, layers: [{ type: "cle
   ps.create({ w: 200, h: 100, scale: 1 }).draw(fake.Canvas(log2, "s"), frame);
   const rot = log2.find((l) => l[1] === "rotate");
   assert.ok(near(rot[2], -90) && rot[3] === 100 && rot[4] === 50);
+  // inside a feedback, w and h are the surface's size (200x100 at resolution 100: 100x50)
+  const pw = loadPreset({ featherplayVisual: 1, name: "x", layers: [{ type: "fade", alpha: "h/1000" }, { type: "feedback", resolution: 100, layers: [{ type: "fade", alpha: "h/1000" }] }, { type: "fade", alpha: "w/1000" }] });
+  const slog = [];
+  fake.setSurfaceLog(slog);
+  const mlog = [];
+  pw.create({ w: 200, h: 100, scale: 1 }).draw(fake.Canvas(mlog, "s"), frame);
+  assert.deepStrictEqual(slog.filter((l) => l[1] === "drawRect").map((l) => l[3].alpha), [0.06, 0.05]); // (the feedback's own fade, then the layer)
+  assert.deepStrictEqual(mlog.filter((l) => l[1] === "drawRect").map((l) => l[3].alpha), [0.1, 0.2]);
   console.log("ok feedback mirror");
 }
 
@@ -379,16 +387,19 @@ for (const [name, ts, file] of cases.filter((c) => c[0] === "aurora" || c[0] ===
 }
 console.log("all ok");
 
-// ---- swirl (the feedback warp, a sample in docs/visuals), scope (waveform), kaleido (shape), with kind groups
-for (const id of ["swirl", "scope", "kaleido"]) {
+// ---- swirl (the feedback warp, a sample in docs/visuals), scope (waveform), kaleido (shape), with kind groups;
+// then the MilkDrop- and AVS-style ones (each must draw every frame with no NaN or Infinity in a drawing call)
+for (const id of ["swirl", "scope", "kaleido", "superscope", "tracker-fire", "liquid-neon"]) {
   const sw = loadPreset(id === "swirl" ? require(path.join(here, "../../docs/visuals/swirl.json")) : P(`${id}.json`), { builtin: true });
   assert.strictEqual(sw.id, id);
   const log = [];
   fake.setSurfaceLog(log);
   const st3 = sw.create({ w: 390, h: 600, scale: 3 });
   const c3 = fake.Canvas([], "x");
+  const bad = fake.nonFinite();
   const t2 = process.hrtime.bigint();
   fr.forEach((f) => st3.draw(c3, { ...f, kinds: f.instrument.map((_, i) => (i % 3 ? "lead" : "drums")) }));
+  assert.strictEqual(fake.nonFinite() - bad, 0, `${id}: a drawing call with NaN or Infinity`);
   const ms = Number(process.hrtime.bigint() - t2) / 1e6 / fr.length;
   if (id === "swirl") assert.strictEqual(log.filter((l) => l[1] === "drawVertices").length, fr.length - 1);
   console.log(`${id} preset: ${ms.toFixed(3)} ms per frame (64 channels)`);
