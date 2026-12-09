@@ -33,6 +33,14 @@ Output:
 
 On macOS or Linux, the same steps work wherever `cargo build --target ...` is available (run `cargo build --release` for each target and place the `.a` files).
 
+The tests of the C API (IT and XM loading, looping, the read functions, bad input) run on the PC. Run them both ways, since the `-NoMod` build leaves the MOD engine out:
+
+```sh
+cd mobile/ahmod
+cargo test
+cargo test --no-default-features
+```
+
 ## 2. Add it to the app
 
 1. Copy `tracker/` under the Expo app's `modules/` folder (for example `modules/tracker`). Expo autolinking finds `expo-module.config.json` and includes it.
