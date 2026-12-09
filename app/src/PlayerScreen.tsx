@@ -10,11 +10,11 @@
 // Channels the song never plays are left out (setting). Tapping a channel opens a sheet:
 // mute, solo, show it here.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Animated, AppState, Modal, Platform, PanResponder, Pressable, ScrollView, Text, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
+import { Animated, AppState, Modal, Platform, PanResponder, Pressable, ScrollView, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import Svg, { Line, Polyline } from "react-native-svg";
 import * as Modplay from "../modules/modplay/src";
 import { AP, INSTRUMENT_COLORS, MONO, frame } from "./theme";
-import { BevelEdge, Chip, Icon, IconButton, OverPicture, Panel, useApp } from "./ui";
+import { BevelEdge, Chip, Icon, IconButton, OverPicture, Panel, Text, useApp } from "./ui";
 import type { Settings, Song, View as ViewKind } from "./store";
 import VisualView from "./visuals/VisualView";
 import { resolveLang } from "./i18n";

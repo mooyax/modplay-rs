@@ -1,5 +1,6 @@
-// Themes: colours, corner rounding and borders. The pattern text is monospace in all.
-import { PixelRatio, Platform } from "react-native";
+// Themes: colours, corner rounding, borders and (optionally) a bitmap font. The pattern text is
+// monospace in all (the Amiga theme's Topaz is monospace too).
+import { PixelRatio, Platform, StyleSheet } from "react-native";
 
 /**
  * A theme: a module of data only (no code), so it can also come from a file the user opens
@@ -36,6 +37,11 @@ export type Theme = {
    */
   bevel?: { light: string; dark: string; halfLight?: string; halfDark?: string; corner?: "square" | "stepped" };
   statusBar: "light" | "dark";
+  /**
+   * A built-in bitmap font for all text: "amiga" is Topaz (the Amiga's system font) with
+   * Japanese from PixelMplus12. Sizes are rounded so every font pixel covers whole device pixels.
+   */
+  font?: "amiga";
 };
 
 export const COLOR_KEYS = ["bg", "panel", "panel2", "text", "dim", "faint", "acc", "note", "onAcc", "patBg", "rowNow", "rowBeat", "chipOn", "borderColor"] as const;
@@ -51,7 +57,7 @@ export const BUILTIN_THEMES: Theme[] = [
     id: "amiga", name: { ja: "Amiga", en: "Amiga" },
     bg: "#0055AA", panel: "#003F80", panel2: "#00336A", text: "#FFFFFF", dim: "#D2DEEE", faint: "#4D6F9F",
     acc: "#FF8800", note: "#FFFFFF", onAcc: "#000000", patBg: "#000000", rowNow: "#0055AA", rowBeat: "#0A0A1A", chipOn: "#003F80",
-    radius: 0, border: 2, borderColor: "#FFFFFF", statusBar: "light",
+    radius: 0, border: 2, borderColor: "#FFFFFF", statusBar: "light", font: "amiga",
   },
   // Amiga's MUI look: grey panels with 3D bevelled frames, black text, blue selection
   {
@@ -104,6 +110,7 @@ export function parseTheme(json: string): Theme | string {
     if (o.bevel.corner === "stepped") t.bevel.corner = "stepped";
   }
   t.statusBar = o.statusBar === "dark" ? "dark" : "light";
+  if (o.font === "amiga") t.font = "amiga";
   return t;
 }
 
@@ -117,6 +124,47 @@ export function themeFile(t: Theme): string {
 export const INSTRUMENT_COLORS = ["#5FD3B5", "#F2B36B", "#8FB8FF", "#E58FB5", "#C9E27A", "#B49BFF", "#F07B6B", "#7FD4F0"];
 
 export const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
+
+/** the families of the built-in fonts, as App loads them */
+export const FONTS = { amiga: { regular: "FeatherplayAmiga", bold: "FeatherplayAmiga-Bold" } } as const;
+
+const CJK = /[\u3000-\u9fff\uf900-\ufaff\uff00-\uffef]/;
+const BOLD = new Set(["bold", "600", "700", "800", "900"]);
+
+/**
+ * The style that puts a text in the theme's font, or undefined (no font, or not loaded yet).
+ * The font is 16 units wide per em: a size of n × 16 device pixels keeps it sharp. Latin (Topaz,
+ * whose capitals fill 7/8 of the em) gets about 0.82 of the asked size, so it looks as big as the
+ * system font; a text with Japanese (12 of the 16 units) gets about 1.05 of it. Never more than
+ * 1.25 × for latin-only text, so pattern columns sized for Menlo still fit (Topaz is 0.5 em wide).
+ */
+export function fontStyle(t: Theme, style: any, text: string) {
+  if (!t.font) return undefined;
+  const s = StyleSheet.flatten(style) ?? {};
+  const fs = typeof s.fontSize === "number" ? s.fontSize : 14;
+  const r = PixelRatio.get();
+  const cjk = CJK.test(text);
+  let n = Math.max(1, Math.round(((cjk ? 1.05 : 0.82) * fs * r) / 16));
+  while (!cjk && n > 1 && (n * 16) / r > 1.25 * fs) n--;
+  const size = (n * 16) / r;
+  const f = FONTS[t.font];
+  return {
+    fontFamily: BOLD.has(String(s.fontWeight)) ? f.bold : f.regular,
+    fontWeight: "normal" as const,
+    fontStyle: "normal" as const,
+    fontSize: size,
+    letterSpacing: 0,
+    lineHeight: typeof s.lineHeight === "number" ? Math.max(s.lineHeight, size) : undefined,
+  };
+}
+
+/** the strings in a Text's children (to tell whether it has Japanese) */
+export function textOf(c: any): string {
+  if (c == null || typeof c === "boolean") return "";
+  if (typeof c === "string" || typeof c === "number") return String(c);
+  if (Array.isArray(c)) return c.map(textOf).join("");
+  return c.props ? textOf(c.props.children) : "";
+}
 
 /**
  * One "Amiga pixel" for bevels: about 1.25 dp (an Amiga pixel as seen on a monitor, held at a
