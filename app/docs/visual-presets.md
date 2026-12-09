@@ -41,6 +41,8 @@ The app runs no code from outside: a new kind of layer is added to the app itsel
 
 The built-in presets are all the effects of the Visual view (copper bars, MilkDrop style, vector bobs, pattern rain, aurora) ([`copper.json`](../src/visuals/presets/copper.json), [`milk.json`](../src/visuals/presets/milk.json), [`bobs.json`](../src/visuals/presets/bobs.json)). A test checks that they draw **exactly the same** as the code versions they replaced (`copper.ts` and so on) (`app/tests/visual-presets/run.js`).
 
+Five louder ones take after Winamp's MilkDrop and AVS: Hyperwarp (a zoom tunnel through stars, [`hyperwarp.json`](../src/visuals/presets/hyperwarp.json)), Superscope (3-D shapes of points that change with the pattern, [`superscope.json`](../src/visuals/presets/superscope.json)), Neon mandala (a mirror with sparks, [`neon-mandala.json`](../src/visuals/presets/neon-mandala.json)), Tracker fire (each note rises as fire, [`tracker-fire.json`](../src/visuals/presets/tracker-fire.json)) and Liquid neon (a liquid warp, [`liquid-neon.json`](../src/visuals/presets/liquid-neon.json)). Most of them find the beat from the pattern: a variable that is 1 when `row` crosses into a new group of 4 rows (`"beat": { "set": "floor(row/4) != floor(lastRow/4) ? 1 : beat*0.86" }`, then `"lastRow": { "set": "row", "init": -1 }`, in that order).
+
 ## The file
 
 | Field | Contents |

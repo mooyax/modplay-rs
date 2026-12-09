@@ -1,0 +1,108 @@
+{
+  "featherplayVisual": 1,
+  "id": "tracker-fire",
+  "name": {
+    "ja": "トラッカー・ファイア",
+    "en": "Tracker fire"
+  },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "groups": {
+    "drums": {
+      "kind": "drums"
+    }
+  },
+  "vars": {
+    "beat": {
+      "set": "floor(row/4) != floor(lastRow/4) ? 1 : beat*0.85"
+    },
+    "lastRow": {
+      "set": "row",
+      "init": -1
+    }
+  },
+  "layers": [
+    {
+      "type": "feedback",
+      "keep": 0.982,
+      "fade": 0.008,
+      "resolution": 360,
+      "warp": {
+        "grid": 20,
+        "dy": "-(0.009 + energy*0.007 + beat*0.005)",
+        "dx": "0.0015*sin(y*16 + time*3.1) + 0.0008*sin(x*29 - time*5.3)",
+        "zoom": "1 + 0.008*y"
+      },
+      "layers": [
+        {
+          "type": "sparks",
+          "max": 500,
+          "gravity": -25,
+          "bursts": [
+            {
+              "count": 4,
+              "x": "px + (rand() - 0.5)*24",
+              "y": "h*(0.92 + rand()*0.06)",
+              "vx": "(rand() - 0.5)*20",
+              "vy": "-(40 + rand()*70)",
+              "size": "10 + rand()*12"
+            },
+            {
+              "count": 5,
+              "x": "px + (rand() - 0.5)*30",
+              "y": "h*0.95",
+              "vx": "(rand() - 0.5)*60",
+              "vy": "-(80 + rand()*160)",
+              "size": "1.2 + rand()*2"
+            },
+            {
+              "count": 1,
+              "when": "pitch < 36",
+              "x": "px",
+              "y": "h*0.97",
+              "vx": 0,
+              "vy": -30,
+              "size": "30 + rand()*20"
+            }
+          ],
+          "life": "size > 28 ? 0.8 : size > 4 ? 0.85 : 0.6",
+          "alpha": "min(1, life)*(size > 28 ? 0.3 : size > 4 ? 0.45 : 0.95)",
+          "radius": "size*(size > 4 ? 0.35 + life*0.65 : life)",
+          "color": "#ffffff",
+          "blend": "additive"
+        }
+      ]
+    },
+    {
+      "type": "gradient",
+      "colors": [
+        "#1b1f6b",
+        "#d8301a",
+        "#ff9a2e",
+        "#fff2c4"
+      ],
+      "stops": [
+        0,
+        0.4,
+        0.7,
+        1
+      ],
+      "blend": "multiply"
+    },
+    {
+      "type": "waveform",
+      "y": 0.95,
+      "amp": "0.03 + energy*0.04",
+      "width": 1.5,
+      "color": "#ffb040",
+      "alpha": 0.7,
+      "blend": "additive"
+    },
+    {
+      "type": "beams",
+      "width": 1.5,
+      "alpha": 0.18,
+      "blend": "additive"
+    }
+  ]
+}

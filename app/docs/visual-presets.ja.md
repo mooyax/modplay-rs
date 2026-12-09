@@ -41,6 +41,8 @@
 
 組み込みのプリセットは、ビジュアルの演出すべて（コッパーバー・MilkDrop 風・ベクターボブ・パターンの雨・オーロラ）です（[`copper.json`](../src/visuals/presets/copper.json)、[`milk.json`](../src/visuals/presets/milk.json)、[`bobs.json`](../src/visuals/presets/bobs.json)）。もとのコード版（`copper.ts` など）と**まったく同じ描画**になることをテストで確かめています（`app/tests/visual-presets/run.js`）。
 
+Winamp の MilkDrop と AVS にならった派手なものが 5 本あります。ハイパーワープ（星の中を突き進むズームのトンネル、[`hyperwarp.json`](../src/visuals/presets/hyperwarp.json)）、スーパースコープ（パターンが変わるたびに形を変える点の立体、[`superscope.json`](../src/visuals/presets/superscope.json)）、ネオン曼荼羅（火花の散る万華鏡、[`neon-mandala.json`](../src/visuals/presets/neon-mandala.json)）、トラッカー・ファイア（鳴った音が炎になって上る、[`tracker-fire.json`](../src/visuals/presets/tracker-fire.json)）、リキッドネオン（液体のゆがみ、[`liquid-neon.json`](../src/visuals/presets/liquid-neon.json)）です。多くは拍を譜面から取っています。`row` が 4 行の区切りをまたいだときに 1 になる変数です（`"beat": { "set": "floor(row/4) != floor(lastRow/4) ? 1 : beat*0.86" }`、続けて `"lastRow": { "set": "row", "init": -1 }`。この順で書きます）。
+
 ## ファイルの形
 
 | 欄 | 中身 |

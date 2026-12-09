@@ -379,16 +379,19 @@ for (const [name, ts, file] of cases.filter((c) => c[0] === "aurora" || c[0] ===
 }
 console.log("all ok");
 
-// ---- swirl (the feedback warp) and scope (waveform), with kind groups
-for (const id of ["swirl", "scope", "kaleido"]) {
+// ---- swirl (the feedback warp) and scope (waveform), with kind groups; then the MilkDrop- and
+// AVS-style ones (each must draw every frame with no NaN or Infinity in a drawing call)
+for (const id of ["swirl", "scope", "kaleido", "hyperwarp", "superscope", "neon-mandala", "tracker-fire", "liquid-neon"]) {
   const sw = loadPreset(P(`${id}.json`), { builtin: true });
   assert.strictEqual(sw.id, id);
   const log = [];
   fake.setSurfaceLog(log);
   const st3 = sw.create({ w: 390, h: 600, scale: 3 });
   const c3 = fake.Canvas([], "x");
+  const bad = fake.nonFinite();
   const t2 = process.hrtime.bigint();
   fr.forEach((f) => st3.draw(c3, { ...f, kinds: f.instrument.map((_, i) => (i % 3 ? "lead" : "drums")) }));
+  assert.strictEqual(fake.nonFinite() - bad, 0, `${id}: a drawing call with NaN or Infinity`);
   const ms = Number(process.hrtime.bigint() - t2) / 1e6 / fr.length;
   if (id === "swirl") assert.strictEqual(log.filter((l) => l[1] === "drawVertices").length, fr.length - 1);
   console.log(`${id} preset: ${ms.toFixed(3)} ms per frame (64 channels)`);

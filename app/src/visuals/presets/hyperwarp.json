@@ -1,0 +1,119 @@
+{
+  "featherplayVisual": 1,
+  "id": "hyperwarp",
+  "name": {
+    "ja": "ハイパーワープ",
+    "en": "Hyperwarp"
+  },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "groups": {
+    "drums": {
+      "kind": "drums"
+    }
+  },
+  "vars": {
+    "beat": {
+      "set": "floor(row/4) != floor(lastRow/4) ? 1 : beat*0.86"
+    },
+    "lastRow": {
+      "set": "row",
+      "init": -1
+    },
+    "kick": {
+      "set": "max(drumsHit > 0 ? 1 : 0, kick*0.88)"
+    },
+    "jump": {
+      "set": "order != lastOrder ? 1 : jump*0.82"
+    },
+    "lastOrder": {
+      "set": "order",
+      "init": 0
+    },
+    "spin": {
+      "add": "0.01 + energy*0.04"
+    }
+  },
+  "layers": [
+    {
+      "type": "feedback",
+      "zoom": "1.015 + bassAtt*0.02 + kick*0.05",
+      "rotate": "0.006*sin(time*0.37)",
+      "keep": 0.93,
+      "fade": 0.045,
+      "resolution": 480,
+      "warp": {
+        "grid": 20,
+        "zoom": "1 + rad*(0.03 + kick*0.05)",
+        "rotate": "(0.015 + midAtt*0.02) * sin(time*0.5) * pow(rad, 1.5)",
+        "dx": "0.002 * sin(ang*3 + time*2) * rad",
+        "dy": "0.002 * cos(ang*3 - time*1.7) * rad"
+      },
+      "layers": [
+        {
+          "type": "stars",
+          "count": 160,
+          "top": 1,
+          "radius": [
+            0.6,
+            1.6
+          ],
+          "alpha": "0.1 + 0.5*energy*abs(sin(p + time*3))",
+          "color": "#dfe8ff"
+        },
+        {
+          "type": "shape",
+          "count": 3,
+          "sides": "3 + mod(order, 4)",
+          "inner": 0.5,
+          "radius": "0.035 + beat*0.06 + i*0.02",
+          "angle": "spin*(1 + i*0.5)",
+          "hue": "time*0.07 + i*0.33",
+          "edge": "#000000",
+          "alpha": "0.7 + beat*0.3",
+          "border": "#ffffff",
+          "borderAlpha": "0.4 + beat*0.6",
+          "width": 1.5
+        },
+        {
+          "type": "perChannel",
+          "shape": "ring",
+          "radius": "0.07 + energy*0.06",
+          "angle": "-spin",
+          "amp": 0.8,
+          "alpha": "0.15 + vu*0.45",
+          "width": 2,
+          "color": "instrument"
+        }
+      ]
+    },
+    {
+      "type": "waveform",
+      "shape": "circle",
+      "radius": "0.12 + bassAtt*0.05 + kick*0.04",
+      "amp": "0.25 + energy*0.3",
+      "angle": "spin",
+      "width": 1.5,
+      "color": "#ffffff",
+      "alpha": "0.2 + kick*0.45",
+      "blend": "additive"
+    },
+    {
+      "type": "rings",
+      "max": 4,
+      "speed": 0.9,
+      "fade": 1.4,
+      "alpha": 0.6,
+      "width": 3,
+      "blend": "additive"
+    },
+    {
+      "type": "shape",
+      "sides": 4,
+      "radius": 2,
+      "color": "#ffffff",
+      "alpha": "jump > 0.6 ? 1 : 0",
+      "blend": "difference"
+    }
+  ]
+}

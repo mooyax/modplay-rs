@@ -10,8 +10,15 @@ function Paint() {
     setStyle(s) { st.style = s; }, setBlendMode(b) { st.blend = b; }, setStrokeWidth(w) { st.width = w; }, setAntiAlias(a) { st.aa = a; },
   };
 }
+// drawing calls that carried a number that is not finite (NaN, Infinity), counted before the
+// logs round them away (JSON prints them as null)
+let nonFinite = 0;
+const finite = (v, d = 0) => (typeof v === "number" ? Number.isFinite(v) : v && typeof v === "object" && d < 5 ? Object.values(v._st || v).every((x) => finite(x, d + 1)) : true);
 function Canvas(log, tag) {
-  const L = (op, ...a) => log.push(clean([tag, op, ...a.map((x) => (x && x._st ? { ...x._st } : x))]));
+  const L = (op, ...a) => {
+    if (!finite(a)) nonFinite++;
+    log.push(clean([tag, op, ...a.map((x) => (x && x._st ? { ...x._st } : x))]));
+  };
   return {
     drawColor: (c) => L("drawColor", c),
     drawRect: (r, p) => L("drawRect", r, p),
@@ -57,4 +64,4 @@ const Skia = {
   FontMgr: { System: () => ({ matchFamilyStyle: (fam) => ({ fam }) }) },
   Font: (tf, size) => ({ size, getGlyphIDs: () => [tf && tf.fam === "Hiragino Sans" ? 7 : 0] }),
 };
-module.exports = { Skia, BlendMode: { SrcOver: 3, Plus: 12, Screen: 14, Darken: 16, Lighten: 17, Difference: 22, Multiply: 24 }, TileMode: { Clamp: 0, Mirror: 2 }, FilterMode: { Nearest: 0, Linear: 1 }, MipmapMode: { None: 0 }, VertexMode: { Triangles: 0 }, PaintStyle: { Fill: 0, Stroke: 1 }, Canvas, setSurfaceLog: (l) => (surfaceLog = l) };
+module.exports = { Skia, BlendMode: { SrcOver: 3, Plus: 12, Screen: 14, Darken: 16, Lighten: 17, Difference: 22, Multiply: 24 }, TileMode: { Clamp: 0, Mirror: 2 }, FilterMode: { Nearest: 0, Linear: 1 }, MipmapMode: { None: 0 }, VertexMode: { Triangles: 0 }, PaintStyle: { Fill: 0, Stroke: 1 }, Canvas, setSurfaceLog: (l) => (surfaceLog = l), nonFinite: () => nonFinite };
