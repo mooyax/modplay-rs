@@ -1,7 +1,7 @@
 // Copper bars: one bar of light per channel, swinging up and down; brightness and thickness
 // from the channel's level, a flash on each of its notes, colour from its instrument.
 import { Skia, TileMode } from "@shopify/react-native-skia";
-import { insColor, type VisualModule } from "./types";
+import { insColor, type VisualModule } from "../../../src/visuals/types";
 
 export const copper: VisualModule = {
   id: "copper",

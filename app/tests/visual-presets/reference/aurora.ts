@@ -11,7 +11,7 @@
 // Everything heavy (paints, the background gradient, stars, the particle pool) is made in
 // create; draw reuses fixed pools and never grows an array.
 import { PaintStyle, Skia, TileMode } from "@shopify/react-native-skia";
-import { insColor, type VisualModule } from "./types";
+import { insColor, type VisualModule } from "../../../src/visuals/types";
 
 const MAX_PARTICLES = 240;
 const MAX_RINGS = 5;

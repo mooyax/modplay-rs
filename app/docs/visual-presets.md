@@ -2,7 +2,9 @@
 
 English | [日本語](visual-presets.ja.md)
 
-A visual preset is a visual written as **data (JSON)**. Unlike a module written in code ([visual-modules.md](visual-modules.md)), it contains no program. The app's layers do the heavy work (trails, glowing balls, 3-D points); a preset only says which layers to stack, with which values. Values can be short **expressions** of the song's state.
+A visual preset is a visual written as **data (JSON)**: it contains no program. Every effect of the Visual view is one, the built-in ones included (they can be exported from the settings, as the start of your own). The app's layers do the heavy work (trails, warps, mirrors, glowing balls, 3-D points); a preset only says which layers to stack, with which values. Values can be short **expressions** of the song's state.
+
+The app runs no code from outside: a new kind of layer is added to the app itself. If a look you want cannot be made with the layers below, please suggest it in an issue.
 
 ## Using presets
 

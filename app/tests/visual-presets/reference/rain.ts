@@ -4,8 +4,8 @@
 // channel's columns, their heads in the instrument's colour. Drawn on a CPU surface that
 // keeps the trails.
 import { Skia } from "@shopify/react-native-skia";
-import { HEX, KANA, pickFont } from "./glyphs";
-import { insColor, type VisualModule } from "./types";
+import { HEX, KANA, pickFont } from "../../../src/visuals/glyphs";
+import { insColor, type VisualModule } from "../../../src/visuals/types";
 
 export const rain: VisualModule = {
   id: "rain",
