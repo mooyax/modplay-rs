@@ -191,3 +191,5 @@ The player's "About" button shows the same credits.
 ## License
 
 BSD 3-Clause (see `LICENSE`). The ProTracker engine is derived from pt2-clone and the XM engine from ft2-clone (both by Olav Sørensen, BSD 3-Clause). The IT / S3M engine uses formulas and tables from OpenMPT (BSD 3-Clause). Their copyright notices are included in `LICENSE`.
+
+The name "Featherplay" and its icon are not covered by this license: an app built from this code and published by someone else needs a name and an icon of its own. The bundled songs in `app/songs` keep their own licenses (see `app/songs/CREDITS.md`).
