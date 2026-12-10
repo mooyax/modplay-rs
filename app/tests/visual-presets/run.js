@@ -484,11 +484,13 @@ for (const [name, ts, file] of cases.filter((c) => c[0] === "aurora" || c[0] ===
 }
 console.log("all ok");
 
-// ---- swirl (the feedback warp, a sample in docs/visuals), scope (waveform), kaleido (shape), with kind groups;
-// then the MilkDrop- and AVS-style ones (each must draw every frame with no NaN or Infinity in a drawing call)
-for (const id of ["swirl", "scope", "kaleido", "superscope", "tracker-fire", "liquid-neon", "prism",
+// ---- swirl and neon-ring (samples in docs/visuals: the feedback warp, the tutorial's preset), scope
+// (waveform), kaleido (shape), with kind groups; then the MilkDrop- and AVS-style ones (each must draw every
+// frame with no NaN or Infinity in a drawing call)
+const DOC_SAMPLES = ["swirl", "neon-ring"];
+for (const id of ["swirl", "neon-ring", "scope", "kaleido", "superscope", "tracker-fire", "liquid-neon", "prism",
   "full-course"]) {
-  const sw = loadPreset(id === "swirl" ? require(path.join(here, "../../docs/visuals/swirl.json")) : P(`${id}.json`), { builtin: true });
+  const sw = loadPreset(DOC_SAMPLES.includes(id) ? require(path.join(here, `../../docs/visuals/${id}.json`)) : P(`${id}.json`), { builtin: true });
   assert.strictEqual(sw.id, id);
   const log = [];
   fake.setSurfaceLog(log);
