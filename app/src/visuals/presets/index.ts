@@ -5,6 +5,10 @@
 // start of one's own. scope.json (waveform) and kaleido.json (shape) are new and have no code version. (Swirl, the feedback warp, is a
 // sample in docs/visuals: it looked too much like milk to be built in.) superscope, tracker-fire and
 // liquid-neon are louder ones after Winamp's MilkDrop and AVS (a 3-D superscope, a fire, a liquid warp).
+// prism shows hue (on the waveform, points and sparks); full-course puts blur, hue, tint and the
+// built-in beat and bar together.
+import fullCourse from "./full-course.json";
+import prism from "./prism.json";
 import aurora from "./aurora.json";
 import liquidNeon from "./liquid-neon.json";
 import superscope from "./superscope.json";
@@ -17,4 +21,5 @@ import rain from "./rain.json";
 import scope from "./scope.json";
 
 export const BUILTIN_PRESETS: Record<string, unknown> = { copper, milk, bobs, rain, aurora, scope, kaleido,
-  superscope, "tracker-fire": trackerFire, "liquid-neon": liquidNeon };
+  superscope, "tracker-fire": trackerFire, "liquid-neon": liquidNeon, prism,
+  "full-course": fullCourse };
