@@ -344,15 +344,28 @@ bad({ featherplayVisual: 1, name: "x", vars: { time: {} }, layers: [{ type: "cle
     st.draw(fake.Canvas(log, "s"), { ...base, ...f });
     return log;
   };
-  // tint: the whole view, "color" blend by default; a hue with its saturation and lightness
+  // tint: the whole view, "color" blend by default; a hue with its saturation and lightness. Its
+  // one rectangle carries the blend itself (no layer of its own)
   let log = draw([{ type: "tint", color: "#3366ff", alpha: 0.5 }]);
-  assert.strictEqual(log.find((l) => l[1] === "saveLayer")[2].blend, 27);
+  assert.strictEqual(log.filter((l) => l[1] === "saveLayer").length, 0);
   const rect = log.find((l) => l[1] === "drawRect");
-  assert.deepStrictEqual([rect[2], rect[3].color, rect[3].alpha], [{ x: 0, y: 0, w: 200, h: 100 }, "#3366ff", 0.5]);
+  assert.deepStrictEqual([rect[2], rect[3].color, rect[3].alpha, rect[3].blend], [{ x: 0, y: 0, w: 200, h: 100 }, "#3366ff", 0.5, 27]);
   log = draw([{ type: "tint", hue: 0, saturation: 1, lightness: 0.5, blend: "multiply" }]);
-  assert.strictEqual(log.find((l) => l[1] === "saveLayer")[2].blend, 24);
-  assert.strictEqual(log.find((l) => l[1] === "drawRect")[3].color, "#ff0000");
-  assert.strictEqual(draw([{ type: "tint", color: "#ffffff", alpha: 0 }]).filter((l) => l[1] === "drawRect").length, 0);
+  assert.deepStrictEqual([log.find((l) => l[1] === "drawRect")[3].color, log.find((l) => l[1] === "drawRect")[3].blend], ["#ff0000", 24]);
+  assert.strictEqual(draw([{ type: "tint", color: "#ffffff", alpha: 0 }]).length, 0);
+  // a layer with a blend opens its offscreen layer only when it draws something
+  assert.strictEqual(draw([{ type: "sparks", blend: "additive" }]).length, 0);
+  log = draw([{ type: "sparks", blend: "additive", bursts: [{ count: 2, y: 50 }] }], { notes: [{ ch: 0, ins: 1, pitch: 48 }] });
+  assert.deepStrictEqual(log.map((l) => l[1]), ["saveLayer", "drawCircle", "drawCircle", "restore"]);
+  assert.strictEqual(log[0][2].blend, 12);
+  // waveform: a transparent wave, or a ring wholly outside the view, draws nothing
+  assert.strictEqual(draw([{ type: "waveform", source: "channels", alpha: "i" }]).filter((l) => l[1] === "drawPath").length, 1);
+  assert.strictEqual(draw([{ type: "waveform", source: "channels", shape: "circle", radius: "i*2 + 0.2", amp: 0.3 }]).filter((l) => l[1] === "drawPath").length, 1);
+  // points: all the balls in one drawAtlas call
+  const calls0 = fake.atlasCalls();
+  log = draw([{ type: "points", count: 20, shapes: [{ x: "cos(i)", y: "sin(i)", z: 0 }], sprite: "glow" }]);
+  assert.strictEqual(fake.atlasCalls() - calls0, 1);
+  assert.strictEqual(log.filter((l) => l[1] === "drawImageRect").length, 20);
   bad({ featherplayVisual: 1, name: "x", layers: [{ type: "tint" }] }, '"color" or "hue"');
   bad({ featherplayVisual: 1, name: "x", layers: [{ type: "tint", color: "#fff", hue: 0 }] }, "layers[0].hue");
   // hue on waveform (per channel), sparks (from the note) and points (48 steps)
@@ -473,7 +486,8 @@ console.log("all ok");
 
 // ---- swirl (the feedback warp, a sample in docs/visuals), scope (waveform), kaleido (shape), with kind groups;
 // then the MilkDrop- and AVS-style ones (each must draw every frame with no NaN or Infinity in a drawing call)
-for (const id of ["swirl", "scope", "kaleido", "superscope", "tracker-fire", "liquid-neon"]) {
+for (const id of ["swirl", "scope", "kaleido", "superscope", "tracker-fire", "liquid-neon", "prism",
+  "full-course"]) {
   const sw = loadPreset(id === "swirl" ? require(path.join(here, "../../docs/visuals/swirl.json")) : P(`${id}.json`), { builtin: true });
   assert.strictEqual(sw.id, id);
   const log = [];

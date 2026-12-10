@@ -1,0 +1,110 @@
+{
+  "featherplayVisual": 1,
+  "id": "prism",
+  "name": {
+    "ja": "プリズム",
+    "en": "Prism"
+  },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "layers": [
+    {
+      "type": "feedback",
+      "zoom": "1.012 + pow(beat, 4)*0.02",
+      "rotate": 0.006,
+      "keep": 0.9,
+      "fade": 0.035,
+      "resolution": 420,
+      "layers": [
+        {
+          "type": "waveform",
+          "source": "channels",
+          "shape": "circle",
+          "radius": "0.1 + i*0.032 + vu*0.03",
+          "amp": "0.35 + flash*0.45",
+          "angle": "time*0.35*(mod(i, 2)*2 - 1)",
+          "width": 2,
+          "hue": "i/channels + time*0.1",
+          "alpha": "0.25 + vu*0.6",
+          "flash": {
+            "decay": 0.9
+          }
+        }
+      ]
+    },
+    {
+      "type": "points",
+      "count": 144,
+      "shapes": [
+        {
+          "name": "sphere",
+          "let": {
+            "yy": "1 - 2*(i + 0.5)/n",
+            "r": "sqrt(1 - yy*yy)",
+            "a": "i*2.39996"
+          },
+          "x": "cos(a)*r",
+          "y": "yy",
+          "z": "sin(a)*r"
+        },
+        {
+          "name": "knot",
+          "let": {
+            "u": "i/n*6.283",
+            "r": "1 + 0.45*cos(3*u)"
+          },
+          "x": "r*cos(2*u)*0.7",
+          "y": "r*sin(2*u)*0.7",
+          "z": "0.45*sin(3*u)"
+        },
+        {
+          "name": "ring",
+          "let": {
+            "u": "i/n*6.283"
+          },
+          "x": "cos(u)",
+          "y": "sin(u*3)*0.15",
+          "z": "sin(u)"
+        }
+      ],
+      "morph": {
+        "on": "order",
+        "pick": "next",
+        "speed": "0.02 + energy*0.03"
+      },
+      "flash": {
+        "decay": 0.86
+      },
+      "spread": "1 + flash*0.35",
+      "rotate": {
+        "y": "time*0.45",
+        "x": "0.5 + sin(time*0.2)*0.3"
+      },
+      "radius": "0.36 + bassAtt*0.03",
+      "size": "9 + vu*14 + flash*12",
+      "sprite": "glow",
+      "hue": "i/n + time*0.08",
+      "blend": "additive"
+    },
+    {
+      "type": "sparks",
+      "max": 320,
+      "gravity": 0,
+      "bursts": [
+        {
+          "count": 7,
+          "x": "w/2 + cos(pitch/12*tau)*min(w, h)*0.44",
+          "y": "h/2 - sin(pitch/12*tau)*min(w, h)*0.44",
+          "vx": "cos(pitch/12*tau)*40 + (rand() - 0.5)*70",
+          "vy": "-sin(pitch/12*tau)*40 + (rand() - 0.5)*70",
+          "size": "2 + rand()*3"
+        }
+      ],
+      "life": 0.9,
+      "alpha": "min(1, life)",
+      "radius": "size*(0.3 + life*0.7)",
+      "hue": "pitch/12",
+      "blend": "additive"
+    }
+  ]
+}

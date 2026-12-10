@@ -1,0 +1,93 @@
+{
+  "featherplayVisual": 1,
+  "id": "full-course",
+  "name": {
+    "ja": "フルコース",
+    "en": "Full course"
+  },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "groups": {
+    "drums": {
+      "kind": "drums"
+    }
+  },
+  "vars": {
+    "bars": {
+      "add": "bar >= 1 ? 1 : 0"
+    },
+    "dir": {
+      "set": "mod(bars, 2)*2 - 1"
+    }
+  },
+  "layers": [
+    {
+      "type": "feedback",
+      "zoom": "1.006 + pow(bar, 3)*0.035",
+      "keep": 0.958,
+      "fade": 0.016,
+      "blur": "0.6 + (1 - beat)*0.9",
+      "resolution": 400,
+      "warp": {
+        "grid": 14,
+        "rotate": "(0.015 + midAtt*0.02)*pow(1 - rad, 1.5)*dir",
+        "zoom": "1 + drumsAtt*0.02*sin(rad*10 - time*5)"
+      },
+      "layers": [
+        {
+          "type": "waveform",
+          "source": "channels",
+          "shape": "circle",
+          "radius": "0.16 + i*0.022 + vu*0.03",
+          "amp": "0.3 + flash*0.4",
+          "angle": "time*0.3*(mod(i, 2)*2 - 1)",
+          "width": 2,
+          "hue": "i/channels + time*0.07",
+          "alpha": "0.25 + vu*0.7"
+        },
+        {
+          "type": "sparks",
+          "max": 260,
+          "gravity": 0,
+          "bursts": [
+            {
+              "count": 5,
+              "x": "w/2 + cos(pitch/12*tau)*min(w, h)*0.08",
+              "y": "h/2 - sin(pitch/12*tau)*min(w, h)*0.08",
+              "vx": "cos(pitch/12*tau)*(60 + rand()*60)",
+              "vy": "-sin(pitch/12*tau)*(60 + rand()*60)",
+              "size": "2 + rand()*2.5"
+            }
+          ],
+          "life": 0.8,
+          "alpha": "min(1, life)",
+          "radius": "size*(0.4 + life*0.6)",
+          "hue": "pitch/12",
+          "blend": "additive"
+        }
+      ]
+    },
+    {
+      "type": "shape",
+      "sides": 48,
+      "radius": "0.1 + (1 - bar)*0.6",
+      "alpha": 0,
+      "border": "#ffffff",
+      "borderAlpha": "pow(bar, 2)*0.5",
+      "width": "1 + bar*3",
+      "blend": "additive"
+    },
+    {
+      "type": "tint",
+      "hue": "bars*0.13 + time*0.02",
+      "blend": "hue",
+      "alpha": 0.4
+    },
+    {
+      "type": "tint",
+      "color": "#ffffff",
+      "blend": "overlay",
+      "alpha": "pow(beat, 3)*0.3"
+    }
+  ]
+}
