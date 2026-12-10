@@ -166,7 +166,7 @@ With the five real songs that come with MilkyTracker, playback position matches 
 
 [`app/`](app/) is Featherplay, a free tracker music player for iOS and Android built on these engines. It can be extended without touching the player:
 
-- [Visual presets](app/docs/visual-presets.md): the effects of the Visual view, written as JSON files anyone can make and import in the app
+- [Visual presets](app/docs/visual-presets.md): the effects of the Visual view, written as JSON files anyone can make and import in the app ([tutorial](app/docs/visual-tutorial.md))
 - [Theme files](app/docs/theme-files.md): colours and frames, as JSON files anyone can make
 
 ## Not supported

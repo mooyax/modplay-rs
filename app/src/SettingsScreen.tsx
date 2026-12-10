@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { newerInStore, openStore } from "./storeVersion";
 import * as Application from "expo-application";
 import * as Updates from "expo-updates";
-import { Linking, Pressable, ScrollView, Switch, View } from "react-native";
+import { Alert, Linking, Pressable, ScrollView, Switch, View } from "react-native";
 import { BUILTIN_THEMES, MONO, findTheme, frame, type Theme } from "./theme";
 import { BevelEdge, IconButton, Panel, Segmented, Sheet, SheetButton, Text, useApp } from "./ui";
 import { resolveLang } from "./i18n";
@@ -276,10 +276,20 @@ export default function SettingsScreen({ settings, onChange, onBack, customTheme
     <Sheet onClose={() => setPresetMenu(null)} title={presetMenu.name[lang]}>
       <SheetButton
         label={t("presetExport")}
-        onPress={async () => {
-          const uri = visualToFile(presetMenu.id, BUILTIN_PRESETS[presetMenu.id]);
+        onPress={() => {
+          const p = presetMenu;
           setPresetMenu(null);
-          if (uri) await Sharing.shareAsync(uri, { mimeType: "application/json", UTI: "public.json", dialogTitle: presetMenu.name[lang] });
+          // The share sheet opens once this sheet has slid away: opened while it is still closing,
+          // iOS shows nothing. A failure is shown rather than lost.
+          setTimeout(async () => {
+            try {
+              const uri = visualToFile(p.id, BUILTIN_PRESETS[p.id]);
+              if (!uri) throw new Error("the preset's file is missing");
+              await Sharing.shareAsync(uri, { mimeType: "application/json", UTI: "public.json", dialogTitle: p.name[lang] });
+            } catch (e: any) {
+              Alert.alert(t("presetExport"), String(e?.message ?? e));
+            }
+          }, 450);
         }}
       />
       {!(presetMenu.id in BUILTIN_PRESETS) && <SheetButton

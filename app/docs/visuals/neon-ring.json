@@ -1,0 +1,79 @@
+{
+  "featherplayVisual": 1,
+  "id": "neon-ring",
+  "name": {
+    "ja": "ネオンリング",
+    "en": "Neon ring"
+  },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "layers": [
+    {
+      "type": "clear"
+    },
+    {
+      "type": "feedback",
+      "zoom": "1.01 + bassAtt*0.02",
+      "rotate": 0.004,
+      "keep": 0.9,
+      "fade": 0.06,
+      "blur": 1,
+      "layers": [
+        {
+          "type": "waveform",
+          "source": "channels",
+          "shape": "circle",
+          "x": 0.5,
+          "y": 0.5,
+          "radius": "0.12 + i*0.025",
+          "amp": 0.5,
+          "width": 1.5,
+          "alpha": "0.15 + vu*0.6",
+          "color": "instrument"
+        },
+        {
+          "type": "waveform",
+          "shape": "circle",
+          "radius": "0.28 + beat*0.04",
+          "amp": 0.35,
+          "width": 3,
+          "hue": "time*0.05"
+        },
+        {
+          "type": "sparks",
+          "max": 300,
+          "gravity": 0,
+          "bursts": [
+            {
+              "count": 5,
+              "x": "w/2 + cos(pitch/12*tau)*min(w, h)*0.3",
+              "y": "h/2 - sin(pitch/12*tau)*min(w, h)*0.3",
+              "vx": "cos(pitch/12*tau)*60 + (rand() - 0.5)*40",
+              "vy": "-sin(pitch/12*tau)*60 + (rand() - 0.5)*40",
+              "size": "2 + rand()*2"
+            }
+          ],
+          "life": 0.8,
+          "alpha": "min(1, life)",
+          "radius": "size*(0.3 + life*0.7)",
+          "hue": "pitch/12",
+          "blend": "additive"
+        }
+      ]
+    },
+    {
+      "type": "waveform",
+      "shape": "circle",
+      "radius": "0.28 + beat*0.04",
+      "amp": 0.35,
+      "width": 3,
+      "hue": "time*0.05"
+    },
+    {
+      "type": "tint",
+      "hue": "time*0.05 + 0.5",
+      "alpha": "bar*0.35",
+      "blend": "screen"
+    }
+  ]
+}
