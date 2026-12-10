@@ -3,7 +3,7 @@
 // the time, the overall level, each channel's level and notes, the song position. The heavy
 // work (feedback, sprites, 3-D points) is done by the layers here, so a preset only
 // describes, and loading one can never run code. See docs/visual-presets.md for the format.
-import { BlendMode, FilterMode, MipmapMode, PaintStyle, Skia, TileMode, VertexMode, type SkCanvas, type SkImage, type SkImageFilter, type SkPoint } from "@shopify/react-native-skia";
+import { BlendMode, FilterMode, MipmapMode, PaintStyle, Skia, TileMode, VertexMode, type SkCanvas, type SkColor, type SkImage, type SkImageFilter, type SkPoint, type SkRect, type SkRSXform } from "@shopify/react-native-skia";
 import { HEX, KANA, pickFont } from "../glyphs";
 import { KINDS } from "../kinds";
 import { insColor, type VisualFrame, type VisualModule, type VisualSize, type VisualState } from "../types";
@@ -431,8 +431,20 @@ function waveformLayer(r: Reader, o: Json, path: string): Layer {
   const drawWave = (c: SkCanvas, wave: number[], s: Scope, ctx: Ctx, ins: number) => {
     const n = wave.length;
     if (n < 2) return;
+    const al = Math.min(1, Math.max(0, alpha(s)));
+    if (al <= 0) return;
     const cx = x(s) * ctx.w, cy = y(s) * ctx.h, a = angle(s), A = amp(s);
     const short = Math.min(ctx.w, ctx.h);
+    const sw = width(s) * ctx.k;
+    let R = 0;
+    if (shape !== "line") {
+      R = radius(s) * short;
+      // a ring whose inside edge is past the view's farthest corner draws nothing
+      let peak = 0;
+      for (let j = 0; j < n; j++) peak = Math.max(peak, Math.abs(wave[j]));
+      const far = Math.hypot(Math.max(cx, ctx.w - cx), Math.max(cy, ctx.h - cy));
+      if (R * (1 - peak * Math.abs(A)) - sw > far) return;
+    }
     const p = Skia.Path.Make();
     if (shape === "line") {
       const len = length(s) * ctx.w, ca = Math.cos(a), sa = Math.sin(a), h = A * short;
@@ -442,7 +454,6 @@ function waveformLayer(r: Reader, o: Json, path: string): Layer {
         j ? p.lineTo(px, py) : p.moveTo(px, py);
       }
     } else {
-      const R = radius(s) * short;
       // round: the last point meets the first
       for (let j = 0; j <= n; j++) {
         const k = j % n, t = a + (j / n) * Math.PI * 2, rr = R * (1 + wave[k] * A);
@@ -451,9 +462,9 @@ function waveformLayer(r: Reader, o: Json, path: string): Layer {
       }
       p.close();
     }
-    stroke.setStrokeWidth(width(s) * ctx.k);
+    stroke.setStrokeWidth(sw);
     stroke.setColor(Skia.Color(hue ? hueHex(hue(s)) : colorOf(color, ins)));
-    stroke.setAlphaf(Math.min(1, Math.max(0, alpha(s))));
+    stroke.setAlphaf(al);
     c.drawPath(p, stroke);
   };
   return {
@@ -492,7 +503,7 @@ function waveformLayer(r: Reader, o: Json, path: string): Layer {
  * darkens ("multiply"), lightens ("screen") or recolours ("hue", "overlay" ...) everything drawn
  * before it in the same picture.
  */
-function tintLayer(r: Reader, o: Json, path: string): Layer {
+function tintLayer(r: Reader, o: Json, path: string, blend: BlendMode): Layer {
   r.keys(o, path, ["type", "color", "hue", "saturation", "lightness", "alpha"]);
   if (o.color !== undefined && o.hue !== undefined) throw new PresetError(`${path}.hue`, 'either "color" or "hue", not both');
   if (o.color !== undefined && (typeof o.color !== "string" || !/^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(o.color))) throw new PresetError(`${path}.color`, 'expected a colour like "#22d36b"');
@@ -502,7 +513,9 @@ function tintLayer(r: Reader, o: Json, path: string): Layer {
   const sat = r.expr(o.saturation, `${path}.saturation`, [], 0.85);
   const light = r.expr(o.lightness, `${path}.lightness`, [], 0.5);
   const alpha = r.expr(o.alpha, `${path}.alpha`, [], 1);
+  // (one rectangle: its paint blends it straight onto what is under it, with no layer of its own)
   const paint = Skia.Paint();
+  paint.setBlendMode(blend);
   return {
     draw(c, _f, s, ctx) {
       const a = Math.min(1, Math.max(0, alpha(s)));
@@ -664,19 +677,28 @@ function pointsLayer(r: Reader, o: Json, path: string): Layer {
   const hueFn = o.hue === undefined ? null : r.expr(o.hue, `${path}.hue`, [...CHANNEL, "n"]);
   if (o.sprite !== undefined && o.sprite !== "glow") throw new PresetError(`${path}.sprite`, 'expected "glow"');
 
-  const sprites: Record<string, SkImage | null> = {};
-  const sprite = (col: string) => {
-    if (col in sprites) return sprites[col];
-    const sf = Skia.Surface.Make(64, 64);
-    if (!sf) return (sprites[col] = null);
+  // All the balls are drawn in one call (drawAtlas) from one picture holding a 64x64 ball of each
+  // colour met so far (8 x 8 of them; when it is full it starts again).
+  const atlas = Skia.Surface.Make(512, 512);
+  const slots: Record<string, number> = {};
+  let used = 0, atlasImg: SkImage | null = null, dirty = false;
+  const slotOf = (col: string): number => {
+    if (col in slots) return slots[col];
+    if (!atlas) return -1;
+    if (used === 64) {
+      for (const k in slots) delete slots[k];
+      used = 0;
+      atlas.getCanvas().clear(Skia.Color("rgba(0,0,0,0)"));
+    }
+    const i = used++, ox = (i % 8) * 64, oy = Math.floor(i / 8) * 64;
     const p = Skia.Paint();
-    p.setShader(Skia.Shader.MakeRadialGradient({ x: 26, y: 26 }, 32, [Skia.Color("#ffffff"), Skia.Color(col), Skia.Color("rgba(0,0,0,0)")], [0, 0.3, 1], TileMode.Clamp));
-    sf.getCanvas().drawRect(Skia.XYWHRect(0, 0, 64, 64), p);
-    sf.flush();
-    return (sprites[col] = sf.makeImageSnapshot());
+    p.setShader(Skia.Shader.MakeRadialGradient({ x: ox + 26, y: oy + 26 }, 32, [Skia.Color("#ffffff"), Skia.Color(col), Skia.Color("rgba(0,0,0,0)")], [0, 0.3, 1], TileMode.Clamp));
+    atlas.getCanvas().drawRect(Skia.XYWHRect(ox, oy, 64, 64), p);
+    dirty = true;
+    return (slots[col] = i);
   };
   const ball = Skia.Paint();
-  const src = Skia.XYWHRect(0, 0, 64, 64);
+  const srcs: SkRect[] = [], xforms: SkRSXform[] = [], tints: SkColor[] = [];
   let from = 0, to = 0, m = 1, lastOrder = -1;
   const pts = Array.from({ length: N }, (_, i) => ({ x: 0, y: 0, z: 0, ch: 0, i }));
   const place = (sh: Shape, s: Scope, out: number[]) => {
@@ -721,18 +743,28 @@ function pointsLayer(r: Reader, o: Json, path: string): Layer {
       }
       const order = pts.slice().sort((p1, p2) => p1.z - p2.z);
       const unit = Math.min(ctx.w, ctx.h) / 400;
+      srcs.length = xforms.length = tints.length = 0;
       for (const p of order) {
         s.i = p.i;
         s.ch = p.ch;
         s.vu = f.vu[p.ch] ?? 0;
         s.flash = fl[p.ch] ?? 0;
         s.ins = f.instrument[p.ch] ?? 0;
-        const img = sprite(hueFn ? hueHex(Math.round(hueFn(s) * 48) / 48) : colorOf(color, f.instrument[p.ch] ?? 0));
-        if (!img) continue;
+        const slot = slotOf(hueFn ? hueHex(Math.round(hueFn(s) * 48) / 48) : colorOf(color, f.instrument[p.ch] ?? 0));
+        if (slot < 0) continue;
         const k = 1.6 / (2.4 - p.z), sz = size(s) * k * unit;
-        ball.setAlphaf(Math.min(1, 0.5 + k * 0.35));
-        c.drawImageRect(img, src, Skia.XYWHRect(ctx.w / 2 + p.x * R * k - sz / 2, ctx.h / 2 + p.y * R * k - sz / 2, sz, sz), ball);
+        srcs.push(Skia.XYWHRect((slot % 8) * 64, Math.floor(slot / 8) * 64, 64, 64));
+        xforms.push(Skia.RSXform(sz / 64, 0, ctx.w / 2 + p.x * R * k - sz / 2, ctx.h / 2 + p.y * R * k - sz / 2));
+        // (the colour, white at the ball's opacity, multiplies the ball: its alpha)
+        tints.push(Skia.Color(Float32Array.of(1, 1, 1, Math.min(1, 0.5 + k * 0.35))));
       }
+      if (!atlas || !srcs.length) return;
+      if (dirty || !atlasImg) {
+        atlas.flush();
+        atlasImg = atlas.makeImageSnapshot();
+        dirty = false;
+      }
+      c.drawAtlas(atlasImg, srcs, xforms, ball, BlendMode.Modulate, tints);
     },
   };
 }
@@ -1167,19 +1199,48 @@ function readLayers(r: Reader, v: unknown, path: string, size: VisualSize, depth
     const { blend: b0, ...o } = o0;
     // (a tint colours what is under it by default)
     const blend = b0 === undefined && o.type === "tint" ? "color" : b0;
+    if (blend !== undefined && (typeof blend !== "string" || !(blend in BLENDS))) throw new PresetError(`${lp}.blend`, `expected one of ${Object.keys(BLENDS).join(", ")}`);
+    if (o.type === "tint") return tintLayer(r, o, lp, BLENDS[(blend as string | undefined) ?? "normal"]);
     const layer = readLayer(r, o, lp, size, depth);
     if (blend === undefined || blend === "normal") return layer;
-    if (typeof blend !== "string" || !(blend in BLENDS)) throw new PresetError(`${lp}.blend`, `expected one of ${Object.keys(BLENDS).join(", ")}`);
     const paint = Skia.Paint();
-    paint.setBlendMode(BLENDS[blend]);
+    paint.setBlendMode(BLENDS[blend as string]);
     return {
       draw(c, f, s, ctx) {
-        c.saveLayer(paint);
-        layer.draw(c, f, s, ctx);
-        c.restore();
+        const lazy = lazyLayer(c, paint);
+        layer.draw(lazy.canvas, f, s, ctx);
+        lazy.end();
       },
     };
   });
+}
+
+/**
+ * A canvas that opens a layer (saveLayer with the blend's paint) only when something is first
+ * drawn: a layer that draws nothing this frame (no sparks, a flash at 0) costs no offscreen pass.
+ * Calls before the first drawing (save, translate ...) wait and are played after the layer opens;
+ * if nothing is drawn they are dropped (they change nothing).
+ */
+function lazyLayer(c: SkCanvas, paint: ReturnType<typeof Skia.Paint>) {
+  let open = false;
+  const waiting: [string, unknown[]][] = [];
+  const canvas = new Proxy(c, {
+    get(target, name) {
+      const v = (target as any)[name];
+      if (typeof v !== "function") return v;
+      if (open) return v.bind(target);
+      if (typeof name === "string" && name.startsWith("draw")) {
+        return (...a: unknown[]) => {
+          open = true;
+          target.saveLayer(paint);
+          for (const [n, args] of waiting) (target as any)[n](...args);
+          return v.apply(target, a);
+        };
+      }
+      return (...a: unknown[]) => void waiting.push([name as string, a]);
+    },
+  });
+  return { canvas, end: () => open && c.restore() };
 }
 
 const BLENDS: Record<string, BlendMode> = {
@@ -1219,7 +1280,7 @@ function readLayer(r: Reader, o: Json, lp: string, size: VisualSize, depth: numb
       case "sparks": return sparksLayer(r, o, lp);
       case "waveform": return waveformLayer(r, o, lp);
       case "shape": return shapeLayer(r, o, lp);
-      case "tint": return tintLayer(r, o, lp);
+      case "tint": return tintLayer(r, o, lp, BLENDS.color);
       default: throw new PresetError(`${lp}.type`, `expected one of ${LAYER_TYPES.join(", ")}`);
     }
   }
