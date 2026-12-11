@@ -2,7 +2,7 @@
 
 English | [日本語](README.ja.md)
 
-Everything needed to use the modplay-rs Rust engines instead of libopenmpt in an app that uses libopenmpt.
+Everything needed to use the Rust engines (from [featheraudio](https://github.com/mooyax/featheraudio), through modplay-rs) instead of libopenmpt in an app that uses libopenmpt.
 
 - `ahmod/` — a Rust static library that exports **C functions with the same names as libopenmpt** (the commonly used ones, such as `openmpt_module_create_from_memory2` and `openmpt_module_read_float_stereo`). Existing code that calls libopenmpt works unchanged.
   - IT and S3M are played by the IT engine, XM by the XM engine (a port of ft2-clone), MOD by the ProTracker engine.
