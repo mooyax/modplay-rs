@@ -2,91 +2,68 @@
 
 English | [日本語](README.ja.md)
 
-Tracker music (MOD, IT, S3M, XM) playback engines and a player, written in pure Rust.
+A player for tracker music (MOD, IT, S3M, XM) written in pure Rust, and **Featherplay**, a free iOS / Android app built on it. The playback engines themselves live in [featheraudio](https://github.com/mooyax/featheraudio); this repository holds everything built on top of them: the desktop player, the browser version, the smartphone app, a library for existing mobile apps and the tools used to check the engines.
 
 **▶ Try it in your browser: https://mooyax.github.io/modplay-rs/** (drop a module file on the page, then click to start the sound)
+
+![The modplay player](docs/screenshot.png)
+
+## How it fits together
+
+```
+featheraudio                 the playback engines (MOD / IT / S3M / XM), a separate repository
+└─ modplay-rs crate (src/)   the player layer: a common Player interface, MOD → WAV
+   ├─ modplay, pt2wav        the desktop GUI player and the MOD → WAV tool
+   ├─ web/                   the same GUI player in the browser (WebAssembly)
+   ├─ mobile/ahmod/          libopenmpt-compatible C API, to replace libopenmpt in existing apps
+   └─ app/core/              the player's C API for Featherplay
+      ├─ app/                Featherplay, the smartphone app (Expo, iOS / Android)
+      └─ app/viz/            the visualizer prototype (WebAssembly)
+```
+
+| Path | What it is |
+|---|---|
+| [`src/`](src/) | The `modplay-rs` crate (library name `modplay`). It re-exports featheraudio's engines under their old paths (`modplay::engine`, `modplay::module`, `modplay::it`, `modplay::xm` and so on) and adds the player layer: the `Player` trait used by the GUI, MOD → WAV rendering and the optional libopenmpt bindings. Its binaries are `modplay` (GUI) and `pt2wav`. |
+| [`web/`](web/) | The browser version of the GUI player ([below](#browser-version-web)) |
+| [`app/`](app/) | Featherplay, the smartphone app ([below](#featherplay-smartphone-app)) |
+| [`mobile/`](mobile/) | `ahmod`, a static library with the same C function names as libopenmpt, and `tracker/`, an example Expo module that uses it ([details](mobile/README.md)) |
+| [`examples/`](examples/), [`tools/`](tools/) | Tools that check the engines against libopenmpt and the original C pt2-clone, and a benchmark |
+| [`.github/workflows/`](.github/workflows/) | CI: the app's build and self-test on an emulator and a simulator, with `app/core`'s tests (`app.yml`), the browser version on GitHub Pages (`web.yml`), the visualizer prototype (`viz.yml`) and the store screenshots (`shots.yml`, run by hand) |
+
+No C/C++ libraries are needed (only the comparison tools can optionally use libopenmpt).
+
+## The playback engines (in featheraudio)
+
+The engines moved to [featheraudio](https://github.com/mooyax/featheraudio) (a feather-light game audio engine), under `src/tracker/`, with one feature each: `mod`, `it` and `xm`. This repository uses only its `tracker` feature, so the engines bring no other crates with them.
 
 - **MOD**: a port of the replayer of [pt2-clone](https://github.com/8bitbubsy/pt2-clone) (8bitbubsy's ProTracker 2 clone). It sounds the same as the original.
 - **XM**: a port of the replayer of [ft2-clone](https://github.com/8bitbubsy/ft2-clone) (8bitbubsy's FastTracker 2 clone).
 - **IT, S3M**: an engine of our own, checked song by song against libopenmpt so that playback position and loudness match.
-- **modplay**: a GUI player with a tracker-style screen (Windows / Linux / macOS).
-- **web/**: the same player in the browser (WebAssembly). Nothing to install: drop a module on the page and listen ([live version](https://mooyax.github.io/modplay-rs/)).
-- **mobile/**: a static library for iOS and Android that exports the same C functions as libopenmpt, to replace libopenmpt in existing apps ([details](mobile/README.md)).
 
-No C/C++ libraries are needed (only the comparison tools can optionally use libopenmpt).
+How each engine is built and how it was checked is in [Engine details](#engine-details) further down.
 
-![The modplay player](docs/screenshot.png)
+## Featherplay (smartphone app)
 
-> **The playback engines now live in [featheraudio](https://github.com/mooyax/featheraudio)** (a feather-light game audio engine), under `src/tracker/` with the features `mod`, `it` and `xm`. modplay-rs is the player built on top of them: the GUI, the browser version, the mobile library and the tools. Paths below such as `tracker/protracker/paula.rs` are in the featheraudio repository.
+[`app/`](app/) is Featherplay, a free tracker music player for iOS and Android, made with Expo (React Native). It plays songs with the same engines, through the player's C API in `app/core`.
 
+- `app/src/`: the screens (library, player, settings) and the visuals (`app/src/visuals/`, drawn with Skia)
+- `app/core/`: the player's C API in Rust (`include/modplay_core.h`), with its tests (`cargo test` in `app/core`)
+- `app/modules/modplay/`: the Expo native module that links `app/core` into the iOS and Android app
+- `app/songs/`: the bundled songs (their licenses are in [`app/songs/CREDITS.md`](app/songs/CREDITS.md))
+- `app/store/`: the store pictures, the support site and the scripts that make the store pictures
+- `app/viz/`: the visualizer prototype: the player's C API as a plain WebAssembly module, with a test page
+- `app/tests/visual-presets/`: tests of the visual presets (`node tests/visual-presets/run.js`, run from `app/`)
 
-## ProTracker engine (MOD)
+To build it, `app/build-native.ps1` (or `app/build-native.sh`) builds the Rust core into static libraries for iOS and Android and puts them into `app/modules/modplay`; then `app/eas-build.ps1` builds the app with EAS. Only rustup and cargo are needed for the first step; the app build does the linking. `app/eas-update.ps1` sends changes to the JavaScript side to installed builds as an over-the-air update.
 
-| Original C file | Rust | Contents |
-|---|---|---|
-| `pt2_paula.c` | `tracker/protracker/paula.rs` | Paula (Amiga sound chip) emulation, BLEP synthesis |
-| `pt2_blep.c` / `pt2_rcfilters.c` / `pt2_downsample2x.c` | `tracker/protracker/dsp.rs` | minBLEP, A500/A1200 RC filters and LED filter, 2x downsampler |
-| `pt2_replayer.c` | `tracker/protracker/replayer.rs` | ProTracker 2.3D replayer (all effects, including PT's quirks) |
-| `pt2_audio.c` (output part) | `tracker/protracker/engine.rs` | mixer, stereo separation, dithering, BPM → tick length table |
-| `pt2_module_loader.c` / `pt2_load_mod31.c` / `pt2_load_mod15.c` | `tracker/protracker/module.rs` | MOD loading (31/15 samples, NT/HMNT/FLT/STK conversion) |
-| `pt2_mod2wav.c` | `src/mod2wav.rs` (modplay-rs) | MOD → WAV rendering (loop count, fade-out) |
-| `pt2_tables.c` | `tracker/protracker/tables.rs` | period, vibrato and BLEP tables (generated from the C sources) |
+The app can be extended without touching the player:
 
-The playback engines (the library) and `pt2wav` have no external crate dependencies. The `modplay` GUI uses `eframe` (egui, for the window and screen), `cpal` (audio output) and `rfd` (file dialog, Windows only).
-
-### Usage
-
-```
-cargo build --release
-target\release\pt2wav.exe song.mod                 # writes song.wav
-target\release\pt2wav.exe song.mod out.wav --model a500 --stereo 100 --loops 1 --fadeout 6
-target\release\pt2wav.exe --help
-```
-
-As a library:
-
-```rust
-let data = std::fs::read("song.mod")?;
-let song = modplay::Module::load(&data, modplay::module::DEFAULT_MAX_SAMPLE_LENGTH)?;
-let mut engine = modplay::Engine::new(song, modplay::EngineConfig::default());
-
-// real-time playback (call from an audio callback)
-engine.play_song();
-let mut buf = vec![0i16; 1024 * 2]; // interleaved stereo
-engine.render(&mut buf);
-```
-
-### Verification against the original C version
-
-`tools/` contains the verification tools:
-
-- `tools/cref/` … a headless reference MOD2WAV that builds the original pt2-clone C sources (engine part) unchanged (Linux / WSL; needs the SDL2 development headers)
-- `tools/compare.sh` … renders the same MOD with the C and the Rust version and compares the WAV files byte by byte
-- `tools/genfuzz.py` … generates MODs that use every effect at random (fuzzing)
-
-Results (as of 2026-11-23):
-
-- libxmp's 42 test MODs: **all byte-identical** (A1200/A500, stereo separation 0/20/100%, with each loop and fade-out setting)
-  - Three of the MOD files are truncated. The C version reads past the end of the file there (undefined behaviour), so they do not match as they are; the Rust version treats the missing part as silence (0). With the missing bytes padded with zeros, all three match exactly.
-- 300 randomly generated MODs (A1200, stereo separation 20%): **all byte-identical**
-- 200 randomly generated MODs (A500, stereo separation 100%): **all byte-identical**
-
-```
-# on WSL or similar
-git clone https://github.com/8bitbubsy/pt2-clone
-tools/cref/build.sh ./pt2-clone
-ls *.mod | tools/compare.sh      # (adjust the paths in compare.sh to your setup)
-```
-
-Note: some songs never end (certain combinations of E6x pattern loops, for example), and the original pt2-clone keeps rendering them forever. To be safe, `pt2wav` stops after 30 minutes by default (`--max-seconds 1800`); `--max-seconds 0` removes the limit.
+- [Visual presets](app/docs/visual-presets.md): the effects of the Visual view, written as JSON files anyone can make and import in the app ([tutorial](app/docs/visual-tutorial.md))
+- [Theme files](app/docs/theme-files.md): colours and frames, as JSON files anyone can make
 
 ## modplay: tracker-style player (GUI)
 
-Plays modules on a tracker-style screen (made with egui). All sound comes from the Rust engines; no C/C++ libraries are used.
-
-- **MOD** (4-channel ProTracker format): the ProTracker engine (pt2-clone port, sounds like the original)
-- **IT, S3M**: the Rust IT engine (`tracker/it/`)
-- **XM**: the Rust XM engine (`tracker/xm/`, a port of ft2-clone's replayer)
+Plays modules on a tracker-style screen (made with egui), on Windows, Linux and macOS. All sound comes from the engines in featheraudio (MOD: the ProTracker engine; IT and S3M: the IT engine; XM: the XM engine); no C/C++ libraries are used.
 
 The screen:
 
@@ -112,7 +89,7 @@ target\release\modplay.exe song.it
 
 Options: `--size 1600x900` (window size), `--stereo 0-100` (stereo separation, default 20), `--screenshot out.png --at seconds` (save the window as PNG and quit).
 
-### Browser version (`web/`)
+## Browser version (`web/`)
 
 The same engines and screen, compiled to WebAssembly and running in the browser. Drop a module on the page or open one with the folder button. Browsers only allow sound after a user action, so the sound starts with the first click (or key press).
 
@@ -125,18 +102,96 @@ This builds the page (`index.html`, `.js`, `.wasm`) into `web\dist`; with `-Serv
 - Add `?url=<module URL>` to open the page with that module loaded (the server hosting the module must allow CORS).
 - When the repository is public, `.github/workflows/web.yml` builds the browser version on every push and publishes it on GitHub Pages (set Settings → Pages → Source to "GitHub Actions").
 
-### Only for the comparison tools: setting up libopenmpt
+## pt2wav: MOD → WAV
 
-The comparison tools in `examples/` (itcmp, xmcmp, and bench in mpt mode) play the same songs with libopenmpt to check the engines. They are only built with `--features openmpt`, and only then is libopenmpt needed. The player and the engines do not need it.
-
-- Windows: download the **libopenmpt** development package for Windows 10 / amd64 from https://lib.openmpt.org/libopenmpt/download/ and extract it into a `libopenmpt` folder in the project root. The `.lib` and `.dll` files are found automatically at build time, and the DLLs are copied to `target\release`. To keep it elsewhere, set the `LIBOPENMPT_DIR` environment variable.
-- Linux / macOS: install libopenmpt with your package manager (it is found through pkg-config).
+Renders a MOD to a WAV file, like pt2-clone's MOD2WAV.
 
 ```
-cargo run --release --features openmpt --example itcmp -- song.it 60
+cargo build --release
+target\release\pt2wav.exe song.mod                 # writes song.wav
+target\release\pt2wav.exe song.mod out.wav --model a500 --stereo 100 --loops 1 --fadeout 6
+target\release\pt2wav.exe --help
 ```
 
-## Rust IT engine (`tracker/it/`)
+Note: some songs never end (certain combinations of E6x pattern loops, for example), and the original pt2-clone keeps rendering them forever. To be safe, `pt2wav` stops after 30 minutes by default (`--max-seconds 1800`); `--max-seconds 0` removes the limit.
+
+The engines and `pt2wav` need no other crates. The `modplay` GUI uses `eframe` (egui, for the window and screen), `cpal` (audio output) and `rfd` (file dialog, Windows only).
+
+## Using it as a library
+
+The ProTracker engine directly:
+
+```rust
+let data = std::fs::read("song.mod")?;
+let song = modplay::Module::load(&data, modplay::module::DEFAULT_MAX_SAMPLE_LENGTH)?;
+let mut engine = modplay::Engine::new(song, modplay::EngineConfig::default());
+
+// real-time playback (call from an audio callback)
+engine.play_song();
+let mut buf = vec![0i16; 1024 * 2]; // interleaved stereo
+engine.render(&mut buf);
+```
+
+For every format, `modplay::player::load_any` picks the engine from the file and returns a `Box<dyn Player>` (the interface the GUI uses):
+
+```rust
+let data = std::fs::read("song.it")?;
+let mut player = modplay::player::load_any(&data, 48000, 20)?; // output rate, stereo separation (%)
+player.play_from(0);
+let mut buf = vec![0i16; 1024 * 2]; // interleaved stereo
+player.render(&mut buf);
+```
+
+## Tests
+
+The tests in [`tests/`](tests/) cover the player layer for every format (loading, playing to the end, looping, stop, mute, the pattern view, scopes), MOD2WAV and the `pt2wav` command. They play the small modules in `tests/testdata/` and the Public Domain songs in `app/songs/`:
+
+```sh
+cargo test --no-default-features
+```
+
+(`--no-default-features` leaves out the GUI, so it builds quickly and needs no audio libraries; plain `cargo test` runs the same tests and builds the GUI as well.)
+
+## Engine details
+
+The paths in this section, such as `tracker/protracker/paula.rs`, are in the featheraudio repository; `src/mod2wav.rs` and the comparison tools in `examples/` and `tools/` are in this one.
+
+### ProTracker engine (MOD)
+
+| Original C file | Rust | Contents |
+|---|---|---|
+| `pt2_paula.c` | `tracker/protracker/paula.rs` | Paula (Amiga sound chip) emulation, BLEP synthesis |
+| `pt2_blep.c` / `pt2_rcfilters.c` / `pt2_downsample2x.c` | `tracker/protracker/dsp.rs` | minBLEP, A500/A1200 RC filters and LED filter, 2x downsampler |
+| `pt2_replayer.c` | `tracker/protracker/replayer.rs` | ProTracker 2.3D replayer (all effects, including PT's quirks) |
+| `pt2_audio.c` (output part) | `tracker/protracker/engine.rs` | mixer, stereo separation, dithering, BPM → tick length table |
+| `pt2_module_loader.c` / `pt2_load_mod31.c` / `pt2_load_mod15.c` | `tracker/protracker/module.rs` | MOD loading (31/15 samples, NT/HMNT/FLT/STK conversion) |
+| `pt2_mod2wav.c` | `src/mod2wav.rs` (modplay-rs) | MOD → WAV rendering (loop count, fade-out) |
+| `pt2_tables.c` | `tracker/protracker/tables.rs` | period, vibrato and BLEP tables (generated from the C sources) |
+
+
+#### Verification against the original C version
+
+`tools/` contains the verification tools:
+
+- `tools/cref/` … a headless reference MOD2WAV that builds the original pt2-clone C sources (engine part) unchanged (Linux / WSL; needs the SDL2 development headers)
+- `tools/compare.sh` … renders the same MOD with the C and the Rust version and compares the WAV files byte by byte
+- `tools/genfuzz.py` … generates MODs that use every effect at random (fuzzing)
+
+Results (as of 2026-11-23):
+
+- libxmp's 42 test MODs: **all byte-identical** (A1200/A500, stereo separation 0/20/100%, with each loop and fade-out setting)
+  - Three of the MOD files are truncated. The C version reads past the end of the file there (undefined behaviour), so they do not match as they are; the Rust version treats the missing part as silence (0). With the missing bytes padded with zeros, all three match exactly.
+- 300 randomly generated MODs (A1200, stereo separation 20%): **all byte-identical**
+- 200 randomly generated MODs (A500, stereo separation 100%): **all byte-identical**
+
+```
+# on WSL or similar
+git clone https://github.com/8bitbubsy/pt2-clone
+tools/cref/build.sh ./pt2-clone
+ls *.mod | tools/compare.sh      # (adjust the paths in compare.sh to your setup)
+```
+
+### Rust IT engine (`tracker/it/`)
 
 - `s3m.rs`: S3M loading. Converts to the same internal format as IT; ST3-specific behaviour (period-based pitch, shared effect memory, fast volume slides, loop priority and so on) is switched on in the player.
 - `format.rs`: IT loading (old and new instrument formats, IT 2.14/2.15 compressed samples, stereo samples, packed patterns)
@@ -151,7 +206,7 @@ cargo run --release --features openmpt --example itcmp -- song.it 60 --solo 3 # 
 
 Of libxmp's 114 IT test files, 107 match libopenmpt's playback position (order and row) exactly. Real songs (Fight2.it, 4th_Symmetriad.it and others) also match in loudness; even 4th_Symmetriad.it, which uses filters heavily, is within ±0.5 dB in every frequency band.
 
-## Rust XM engine (`tracker/xm/`)
+### Rust XM engine (`tracker/xm/`)
 
 The playback logic is ported to Rust from 8bitbubsy's [ft2-clone](https://github.com/8bitbubsy/ft2-clone), a faithful reproduction of FastTracker II's replayer.
 
@@ -162,22 +217,18 @@ The playback logic is ported to Rust from 8bitbubsy's [ft2-clone](https://github
 
 With the five real songs that come with MilkyTracker, playback position matches exactly and the loudness ratio is 0.99–1.01. Where libopenmpt differs from ft2-clone on test songs for FT2's finer behaviour, ft2-clone (real FT2) is taken as correct. OpenMPT's own extensions (stereo samples, reverse playback and so on) are not supported.
 
-## Tests
 
-The tests in [`tests/`](tests/) cover the player layer for every format (loading, playing to the end, looping, stop, mute, the pattern view, scopes), MOD2WAV and the `pt2wav` command. They play the small modules in `tests/testdata/` and the Public Domain songs in `app/songs/`:
+### Only for the comparison tools: setting up libopenmpt
 
-```sh
-cargo test --no-default-features
+The comparison tools in `examples/` (itcmp, xmcmp, and bench in mpt mode) play the same songs with libopenmpt to check the engines. They are only built with `--features openmpt`, and only then is libopenmpt needed. The player and the engines do not need it.
+
+- Windows: download the **libopenmpt** development package for Windows 10 / amd64 from https://lib.openmpt.org/libopenmpt/download/ and extract it into a `libopenmpt` folder in the project root. The `.lib` and `.dll` files are found automatically at build time, and the DLLs are copied to `target\release`. To keep it elsewhere, set the `LIBOPENMPT_DIR` environment variable.
+- Linux / macOS: install libopenmpt with your package manager (it is found through pkg-config).
+
+```
+cargo run --release --features openmpt --example itcmp -- song.it 60
 ```
 
-(`--no-default-features` leaves out the GUI, so it builds quickly and needs no audio libraries; plain `cargo test` runs the same tests and builds the GUI as well.)
-
-## Featherplay (smartphone app)
-
-[`app/`](app/) is Featherplay, a free tracker music player for iOS and Android built on these engines. It can be extended without touching the player:
-
-- [Visual presets](app/docs/visual-presets.md): the effects of the Visual view, written as JSON files anyone can make and import in the app ([tutorial](app/docs/visual-tutorial.md))
-- [Theme files](app/docs/theme-files.md): colours and frames, as JSON files anyone can make
 
 ## Not supported
 
