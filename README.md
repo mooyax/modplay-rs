@@ -142,6 +142,16 @@ let mut buf = vec![0i16; 1024 * 2]; // interleaved stereo
 player.render(&mut buf);
 ```
 
+## Tests
+
+The tests in [`tests/`](tests/) cover the player layer for every format (loading, playing to the end, looping, stop, mute, the pattern view, scopes), MOD2WAV and the `pt2wav` command. They play the small modules in `tests/testdata/` and the Public Domain songs in `app/songs/`:
+
+```sh
+cargo test --no-default-features
+```
+
+(`--no-default-features` leaves out the GUI, so it builds quickly and needs no audio libraries; plain `cargo test` runs the same tests and builds the GUI as well.)
+
 ## Engine details
 
 The paths in this section, such as `tracker/protracker/paula.rs`, are in the featheraudio repository; `src/mod2wav.rs` and the comparison tools in `examples/` and `tools/` are in this one.

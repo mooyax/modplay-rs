@@ -142,6 +142,16 @@ let mut buf = vec![0i16; 1024 * 2]; // ステレオ交互
 player.render(&mut buf);
 ```
 
+## テスト
+
+[`tests/`](tests/) のテストは、全形式のプレイヤー層（読み込み、最後まで再生、ループ、停止、ミュート、パターン表示、スコープ）と、MOD2WAV、`pt2wav` コマンドを確かめます。`tests/testdata/` の小さなモジュールと、`app/songs/` のパブリックドメインの曲を鳴らします:
+
+```sh
+cargo test --no-default-features
+```
+
+（`--no-default-features` は GUI を外すので、早くビルドでき、音声ライブラリも要りません。ただの `cargo test` でも同じテストが流れ、GUI もビルドされます。）
+
 ## エンジンの詳細
 
 この節の `tracker/protracker/paula.rs` などのパスは featheraudio のリポジトリの中を指します。`src/mod2wav.rs` と、`examples/`・`tools/` の比較ツールはこのリポジトリにあります。
