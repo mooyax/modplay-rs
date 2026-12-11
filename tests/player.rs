@@ -284,7 +284,9 @@ fn sample_info_covers_every_sample() {
 #[test]
 fn bad_data_is_an_error() {
     for d in [&[][..], &[0u8; 4096][..], &b"IMPM"[..], &b"Extended Module: "[..]] {
-        assert!(load_any(d, RATE, 20).is_err(), "{d:?}");
+        let Err(e) = load_any(d, RATE, 20) else { panic!("{d:?} loaded") };
+        // the Rust engines play IT, XM and S3M: the error must not say those are unsupported
+        assert!(!e.contains("not supported"), "{d:?}: {e}");
     }
 }
 
@@ -303,5 +305,33 @@ fn cut_files_do_not_panic() {
                 let _ = (name, p.status());
             }
         }
+    }
+}
+
+#[test]
+fn out_of_range_channels_do_not_panic() {
+    // the GUI and the app may ask about more channels than a song has (a 6-channel XM shown
+    // with 16 scopes, a channel count kept from the previous song): those are silent
+    for (name, data, _) in SONGS.iter().chain(LOOP_ENDS.iter()) {
+        let mut p = playing(data);
+        play(p.as_mut(), 5);
+        let n = p.num_channels();
+        for ch in [n, n + 1, 2 * n, 2 * n + 1, 64, 255, 1000, usize::MAX] {
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                if let Some(s) = p.scope(ch) {
+                    assert_eq!(s.volume, 0, "{name}: scope({ch}) of a channel the song does not have");
+                }
+                match p.vu(ch) {
+                    VuState::Level(l) => assert_eq!(l, 0, "{name}: vu({ch})"),
+                    VuState::Trigger(..) => {}
+                }
+                assert!(!p.is_muted(ch), "{name}: is_muted({ch})");
+                let _ = p.cell(0, 0, ch, CellView::Effect);
+            }));
+            assert!(r.is_ok(), "{name}: channel {ch} of {n} panicked");
+            p.set_muted(ch, true);
+        }
+        // and it still plays
+        assert!(play(p.as_mut(), 2) > 0, "{name}: silent after out of range calls");
     }
 }
