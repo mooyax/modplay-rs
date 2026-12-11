@@ -162,6 +162,16 @@ libxmp のテスト用 IT 114 ファイルで、107 ファイルは再生位置�
 
 MilkyTracker 付属の実曲 5 曲で、再生位置は完全一致、音量比 0.99〜1.01 です。FT2 の細かい挙動のテスト曲で libopenmpt と結果が違う場合は、ft2-clone（実機 FT2）の挙動を正としています。OpenMPT 独自の拡張（ステレオサンプル、逆再生など）には対応していません。
 
+## テスト
+
+[`tests/`](tests/) のテストは、全形式のプレイヤー層（読み込み、最後まで再生、ループ、停止、ミュート、パターン表示、スコープ）と、MOD2WAV、`pt2wav` コマンドを確かめます。`tests/testdata/` の小さなモジュールと、`app/songs/` のパブリックドメインの曲を鳴らします:
+
+```sh
+cargo test --no-default-features
+```
+
+（`--no-default-features` は GUI を外すので、早くビルドでき、音声ライブラリも要りません。ただの `cargo test` でも同じテストが流れ、GUI もビルドされます。）
+
 ## Featherplay（スマートフォンアプリ）
 
 [`app/`](app/) は、これらのエンジンで作った、iOS / Android 向けの無料のトラッカー曲プレイヤー Featherplay です。プレイヤー本体に手を入れずに広げられます。

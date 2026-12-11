@@ -162,6 +162,16 @@ The playback logic is ported to Rust from 8bitbubsy's [ft2-clone](https://github
 
 With the five real songs that come with MilkyTracker, playback position matches exactly and the loudness ratio is 0.99–1.01. Where libopenmpt differs from ft2-clone on test songs for FT2's finer behaviour, ft2-clone (real FT2) is taken as correct. OpenMPT's own extensions (stereo samples, reverse playback and so on) are not supported.
 
+## Tests
+
+The tests in [`tests/`](tests/) cover the player layer for every format (loading, playing to the end, looping, stop, mute, the pattern view, scopes), MOD2WAV and the `pt2wav` command. They play the small modules in `tests/testdata/` and the Public Domain songs in `app/songs/`:
+
+```sh
+cargo test --no-default-features
+```
+
+(`--no-default-features` leaves out the GUI, so it builds quickly and needs no audio libraries; plain `cargo test` runs the same tests and builds the GUI as well.)
+
 ## Featherplay (smartphone app)
 
 [`app/`](app/) is Featherplay, a free tracker music player for iOS and Android built on these engines. It can be extended without touching the player:
