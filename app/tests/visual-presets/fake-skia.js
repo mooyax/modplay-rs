@@ -9,7 +9,7 @@ function Paint() {
   return {
     _st: st,
     setColor(c) { st.color = c; }, setAlphaf(a) { st.alpha = Math.fround(a); }, setShader(s) { st.shader = s; },
-    setStyle(s) { st.style = s; }, setBlendMode(b) { st.blend = b; }, setStrokeWidth(w) { st.width = w; }, setAntiAlias(a) { st.aa = a; }, setImageFilter(f) { if (f || st.filter) st.filter = f; },
+    setStyle(s) { st.style = s; }, setBlendMode(b) { st.blend = b; }, setStrokeWidth(w) { st.width = w; }, setAntiAlias(a) { st.aa = a; }, setStrokeCap(c) { st.cap = c; }, setImageFilter(f) { if (f || st.filter) st.filter = f; },
   };
 }
 // drawing calls that carried a number that is not finite (NaN, Infinity), counted before the
@@ -76,4 +76,4 @@ const Skia = {
   FontMgr: { System: () => ({ matchFamilyStyle: (fam) => ({ fam }) }) },
   Font: (tf, size) => ({ size, getGlyphIDs: () => [tf && tf.fam === "Hiragino Sans" ? 7 : 0] }),
 };
-module.exports = { Skia, BlendMode: { Modulate: 13, SrcOver: 3, Plus: 12, Screen: 14, Overlay: 15, Darken: 16, Lighten: 17, ColorDodge: 18, ColorBurn: 19, HardLight: 20, SoftLight: 21, Difference: 22, Exclusion: 23, Multiply: 24, Hue: 25, Saturation: 26, Color: 27, Luminosity: 28 }, TileMode: { Clamp: 0, Mirror: 2 }, FilterMode: { Nearest: 0, Linear: 1 }, MipmapMode: { None: 0 }, VertexMode: { Triangles: 0 }, PaintStyle: { Fill: 0, Stroke: 1 }, Canvas, setSurfaceLog: (l) => (surfaceLog = l), nonFinite: () => nonFinite, atlasCalls: () => atlasCalls };
+module.exports = { Skia, BlendMode: { Modulate: 13, SrcOver: 3, Plus: 12, Screen: 14, Overlay: 15, Darken: 16, Lighten: 17, ColorDodge: 18, ColorBurn: 19, HardLight: 20, SoftLight: 21, Difference: 22, Exclusion: 23, Multiply: 24, Hue: 25, Saturation: 26, Color: 27, Luminosity: 28 }, TileMode: { Clamp: 0, Mirror: 2 }, FilterMode: { Nearest: 0, Linear: 1 }, MipmapMode: { None: 0 }, VertexMode: { Triangles: 0 }, PaintStyle: { Fill: 0, Stroke: 1 }, StrokeCap: { Butt: 0, Round: 1, Square: 2 }, Canvas, setSurfaceLog: (l) => (surfaceLog = l), nonFinite: () => nonFinite, atlasCalls: () => atlasCalls };

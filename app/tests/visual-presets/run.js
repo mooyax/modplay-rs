@@ -489,7 +489,7 @@ console.log("all ok");
 // frame with no NaN or Infinity in a drawing call)
 const DOC_SAMPLES = ["swirl", "neon-ring"];
 for (const id of ["swirl", "neon-ring", "scope", "kaleido", "superscope", "tracker-fire", "liquid-neon", "prism",
-  "full-course", "ripple"]) {
+  "full-course", "ripple", "starfield", "echo", "mosaic"]) {
   const sw = loadPreset(DOC_SAMPLES.includes(id) ? require(path.join(here, `../../docs/visuals/${id}.json`)) : P(`${id}.json`), { builtin: true });
   assert.strictEqual(sw.id, id);
   const log = [];
@@ -560,4 +560,113 @@ for (const id of ["swirl", "neon-ring", "scope", "kaleido", "superscope", "track
   w30(0);
   assert.strictEqual(bent(w30(20 / 60)).far, d.far, "the waves move as fast at 30 frames a second");
   console.log("ok ripple");
+}
+
+// ---- starfield: stars come out of the middle; they stand still at speed 0, move outward
+// otherwise, and are drawn in a few paths (bands of depth); with no streak a star is a dot
+{
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "starfield", color: "instrument" }] }, "layers[0].color");
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "starfield", color: "#ffffff", hue: 0.5 }] }, 'either "color" or "hue"');
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "starfield", count: 2000 }] }, "layers[0].count");
+  const stars = (speed, streak) => {
+    const mod = loadPreset({ featherplayVisual: 1, name: "s", layers: [{ type: "starfield", count: 80, speed, streak }] });
+    fake.setSurfaceLog([]);
+    const st = mod.create({ w: 200, h: 200, scale: 1 });
+    const base = { notes: [], scopes: [], rows: [], energy: 0, channels: [0], vu: [0], instrument: [1], order: 0, row: 0, title: "" };
+    return (t) => {
+      const log = [];
+      st.draw(fake.Canvas(log, "screen"), { ...base, time: t });
+      return log.filter((l) => l[1] === "drawPath");
+    };
+  };
+  // the distance from the middle of every star's head
+  const heads = (calls) => calls.flatMap((l) => l[2].filter((op) => op[0] === "L").map((op) => Math.hypot(op[1] - 100, op[2] - 100))).sort((a, b) => a - b);
+  const still = stars(0, 0);
+  still(0); // the first frame sends stars that start outside the view back into the distance
+  const a = still(0.5), b = still(1);
+  assert.ok(a.length >= 1 && a.length <= 6, `${a.length} paths`);
+  assert.deepStrictEqual(heads(b), heads(a), "speed 0: the stars stand still");
+  assert.ok(a.every((l) => l[2].every((op, i) => op[0] !== "L" || (op[1] === l[2][i - 1][1] && op[2] === l[2][i - 1][2]))), "no streak: dots");
+  assert.ok(a.every((l) => l[3].cap === 1 && l[3].style === 1), "round strokes");
+  // one star, from a fixed start in the middle distance: it moves away from the middle each frame
+  const random = Math.random;
+  Math.random = () => 0.75;
+  const one = (() => {
+    const mod = loadPreset({ featherplayVisual: 1, name: "s", layers: [{ type: "starfield", count: 1, speed: 0.2, streak: 0 }] });
+    const st = mod.create({ w: 200, h: 200, scale: 1 });
+    const base = { notes: [], scopes: [], rows: [], energy: 0, channels: [0], vu: [0], instrument: [1], order: 0, row: 0, title: "" };
+    return (t) => { const log = []; st.draw(fake.Canvas(log, "screen"), { ...base, time: t }); return heads(log.filter((l) => l[1] === "drawPath"))[0]; };
+  })();
+  Math.random = random;
+  const d = [0, 1, 2, 3].map((i) => one(i / 30));
+  assert.ok(d[1] > d[0] && d[2] > d[1] && d[3] > d[2], `the star moves out: ${d.join(" ")}`);
+  assert.ok(d[3] - d[2] > d[1] - d[0], "and faster as it comes near");
+  console.log("ok starfield");
+}
+
+// ---- echo: the picture, then copies zoomed, flipped and fainter; picture layers cannot be inside
+// another layer (a feedback can be inside them)
+{
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "echo", copies: 3, delay: 3, layers: [{ type: "clear" }] }] }, "layers[0].delay");
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "echo", mode: "glow", layers: [{ type: "clear" }] }] }, "layers[0].mode");
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "feedback", layers: [{ type: "echo", layers: [{ type: "clear" }] }] }] }, "cannot be inside");
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "echo", layers: [{ type: "mosaic", layers: [{ type: "clear" }] }] }] }, "layers[0].layers[0]: a mosaic layer cannot be inside");
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "echo", layers: [{ type: "ripple", layers: [{ type: "clear" }] }] }] }, "cannot be inside");
+  loadPreset({ featherplayVisual: 1, name: "x", layers: [{ type: "echo", layers: [{ type: "feedback", layers: [{ type: "clear" }] }] }] });
+  const mod = loadPreset({ featherplayVisual: 1, name: "e", layers: [{ type: "echo", copies: 2, zoom: 1.5, alpha: 0.5, flip: "x", delay: 2, mode: "screen", resolution: 100, layers: [{ type: "clear", color: "#336699" }] }] });
+  const slog = [];
+  fake.setSurfaceLog(slog);
+  const st = mod.create({ w: 200, h: 100, scale: 1 });
+  const base = { notes: [], scopes: [], rows: [], energy: 0, channels: [0], vu: [0], instrument: [1], order: 0, row: 0, title: "" };
+  const log = [];
+  st.draw(fake.Canvas(log, "screen"), { ...base, time: 0 });
+  assert.ok(slog.some((l) => l[0] === "S100x50" && l[1] === "drawColor" && l[2] === "#336699"), "the picture is drawn on its own surface");
+  const imgs = log.filter((l) => l[1] === "drawImageRect");
+  assert.strictEqual(imgs.length, 3, "the picture and 2 copies");
+  assert.deepStrictEqual([imgs[0][3], imgs[0][4]], [{ x: 0, y: 0, w: 100, h: 50 }, { x: 0, y: 0, w: 200, h: 100 }]);
+  assert.deepStrictEqual(imgs.map((l) => l[5].alpha), [1, 0.5, 0.25]);
+  assert.deepStrictEqual(imgs.slice(1).map((l) => l[5].blend), [14, 14], "screen");
+  assert.deepStrictEqual(log.filter((l) => l[1] === "scale").map((l) => [l[2], l[3]]), [[-1.5, 1.5], [-2.25, 2.25]], "zoomed more each time, flipped left-right");
+  const flips = (flip) => {
+    const m = loadPreset({ featherplayVisual: 1, name: "e", layers: [{ type: "echo", zoom: 1, flip, layers: [{ type: "clear" }] }] });
+    fake.setSurfaceLog([]);
+    const lg = [];
+    m.create({ w: 100, h: 100, scale: 1 }).draw(fake.Canvas(lg, "screen"), { ...base, time: 0 });
+    const sc = lg.find((l) => l[1] === "scale");
+    return [sc[2], sc[3]];
+  };
+  assert.deepStrictEqual([flips("none"), flips("y"), flips("xy"), flips(3), flips("time + 2")], [[1, 1], [1, -1], [-1, -1], [-1, -1], [1, -1]]);
+  console.log("ok echo");
+}
+
+// ---- mosaic: below 2 points the picture as it is; above, shrunk to one pixel per cell and drawn
+// back large without smoothing
+{
+  const mosaic = (size) => {
+    const m = loadPreset({ featherplayVisual: 1, name: "m", layers: [{ type: "mosaic", size, resolution: 200, layers: [{ type: "clear", color: "#ff0000" }] }] });
+    const slog = [];
+    fake.setSurfaceLog(slog);
+    const lg = [];
+    m.create({ w: 200, h: 100, scale: 1 }).draw(fake.Canvas(lg, "screen"), { notes: [], scopes: [], rows: [], energy: 0, channels: [0], vu: [0], instrument: [1], order: 0, row: 0, title: "", time: 0 });
+    return { lg, slog };
+  };
+  const calm = mosaic("1 + pow(beat, 3)*0");
+  assert.deepStrictEqual(calm.lg.map((l) => l[1]), ["drawImageRect"]);
+  const coarse = mosaic(10);
+  assert.ok(coarse.slog.some((l) => l[0] === "S20x10" && l[1] === "drawRect" && l[3].shader.fm === 1), "shrunk to 20 x 10 cells, smoothly");
+  assert.deepStrictEqual(coarse.lg.map((l) => l[1]), ["save", "scale", "drawRect", "restore"]);
+  assert.deepStrictEqual([coarse.lg[1][2], coarse.lg[1][3]], [10, 10]);
+  assert.strictEqual(coarse.lg[2][3].shader.fm, 0, "drawn back without smoothing");
+  console.log("ok mosaic");
+}
+
+// ---- the examples of the starfield, echo and mosaic sections of the docs load
+{
+  for (const doc of ["visual-presets.md", "visual-presets.ja.md"]) {
+    const md = fs.readFileSync(path.join(here, "../../docs", doc), "utf8");
+    const blocks = [...md.matchAll(/```json\n(\{ "type": "(?:starfield|echo|mosaic)"[\s\S]*?)```/g)].map((m) => m[1]);
+    assert.strictEqual(blocks.length, 3, doc);
+    for (const b of blocks) loadPreset({ featherplayVisual: 1, name: "doc", layers: [JSON.parse(b)] }).create({ w: 200, h: 100, scale: 1 });
+  }
+  console.log("ok docs examples");
 }

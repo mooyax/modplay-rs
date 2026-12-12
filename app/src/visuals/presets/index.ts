@@ -7,7 +7,11 @@
 // liquid-neon are louder ones after Winamp's MilkDrop and AVS (a 3-D superscope, a fire, a liquid warp).
 // prism shows hue (on the waveform, points and sparks); full-course puts blur, hue, tint and the
 // built-in beat and bar together. ripple is water over a picture (the two-buffer ripple), stirred by
-// the notes.
+// the notes. starfield, echo and mosaic show the classic effects of those names (stars flying out of
+// the middle, MilkDrop's video echo, AVS's mosaic).
+import echo from "./echo.json";
+import mosaic from "./mosaic.json";
+import starfield from "./starfield.json";
 import fullCourse from "./full-course.json";
 import prism from "./prism.json";
 import ripple from "./ripple.json";
@@ -24,4 +28,4 @@ import scope from "./scope.json";
 
 export const BUILTIN_PRESETS: Record<string, unknown> = { copper, milk, bobs, rain, aurora, scope, kaleido,
   superscope, "tracker-fire": trackerFire, "liquid-neon": liquidNeon, prism,
-  "full-course": fullCourse, ripple };
+  "full-course": fullCourse, ripple, starfield, echo, mosaic };
