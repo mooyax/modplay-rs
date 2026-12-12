@@ -490,7 +490,7 @@ Stars in 3-D come towards you from far away, out of a vanishing point, and grow 
 | `color` | one colour for all (default `"#ffffff"`), or |
 | `hue` | instead: a hue for all, 0..1 (expression; `"time*0.05"` goes round the colours) |
 
-`mode` (a blend) can be added as on any layer: `"add"` makes overlapping stars glow.
+`blend` can be added as on any layer: `"additive"` makes overlapping stars glow.
 
 ```json
 { "type": "starfield", "count": 260, "streak": 0.06, "color": "#d6e4ff",
@@ -515,7 +515,7 @@ Draws the picture, then up to 3 copies of it over it, each zoomed by `zoom` once
 | `alpha` | how strong the first copy is (expression, 0..1, default 0.5) |
 | `flip` | `"none"` (default), `"x"` (left-right), `"y"` (up-down), `"xy"` (both), or an expression giving 0–3 in that order (MilkDrop's `echo_orient`) |
 | `delay` | frames each copy lags behind the one before (0–8, default 0; copies × delay at most 8) |
-| `mode` | how the copies are laid over the picture: a blend name (default `"normal"`; `"screen"` and `"add"` brighten) |
+| `mode` | how the copies are laid over the picture: a blend name (default `"normal"`; `"screen"` and `"additive"` brighten). The layer's own `blend` lays the whole result over what is under it |
 | `resolution` | see above |
 | `layers` | the picture |
 
