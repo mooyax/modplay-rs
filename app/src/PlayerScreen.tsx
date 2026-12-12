@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, AppState, Modal, Platform, PanResponder, Pressable, ScrollView, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import Svg, { Line, Polyline } from "react-native-svg";
-import * as Modplay from "../modules/modplay/src";
+import * as Modplay from "./modplay";
 import { AP, INSTRUMENT_COLORS, MONO, frame } from "./theme";
 import { BevelEdge, Chip, Icon, IconButton, OverPicture, Panel, Text, useApp } from "./ui";
 import type { Settings, Song, View as ViewKind } from "./store";

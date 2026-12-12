@@ -3,7 +3,9 @@
 //   before featheraudio PR #1 / modplay-rs PR #6 end the app on any other channel, and the
 //   screens can still ask with the last song's channels for a frame after the next song loads
 // - a song that fails to load leaves the last song's channels; unload / shutdown leave none
-// It compiles the module with tsc into a temporary folder first, with a stand-in player.
+// The same tests run on src/modplay.ts, the app's wrapper with the same guard, over a module
+// without one (as the iOS 1.0.0 build's module is: its updates get the guard from the wrapper).
+// It compiles both with tsc into a temporary folder first, with a stand-in player.
 const { execFileSync } = require("child_process");
 const fs = require("fs");
 const os = require("os");
@@ -44,12 +46,13 @@ Module._resolveFilename = function (req, ...a) {
   return orig.call(this, req, ...a);
 };
 require.cache["expo-modules-core"] = { id: "expo-modules-core", filename: "expo-modules-core", loaded: true, exports: { requireNativeModule: () => native } };
-const M = require(path.join(outDir, "modules/modplay/src/index.js"));
-
 const flat = new Array(40).fill(0);
 const of = (ch) => new Array(40).fill(ch / 100);
 
+function check(M) {
 // nothing loaded: every channel is flat, and the player is not asked
+asked.length = 0;
+channels = 0;
 assert.deepStrictEqual(M.scopes([0, 1]), [flat, flat]);
 assert.strictEqual(asked.length, 0);
 
@@ -89,6 +92,23 @@ M.load("four.mod");
 assert.deepStrictEqual(M.scopes([0]), [of(0)]);
 M.shutdown();
 assert.deepStrictEqual(M.scopes([0]), [flat]);
+}
+
+check(require(path.join(outDir, "modules/modplay/src/index.js")));
+
+// the wrapper, over a module with no guard (it hands everything straight to the player)
+const bare = {
+  load: (uri) => JSON.parse(native.load(uri)),
+  unload: () => native.unload(),
+  shutdown: () => native.shutdown(),
+  scopes: (chans) => {
+    const f = native.scopes(chans);
+    return chans.map((_, i) => f.slice(i * 40, i * 40 + 40));
+  },
+};
+const moduleIndex = path.join(outDir, "modules/modplay/src/index.js");
+require.cache[moduleIndex] = { id: moduleIndex, filename: moduleIndex, loaded: true, exports: bare };
+check(require(path.join(outDir, "src/modplay.js")));
 
 fs.rmSync(outDir, { recursive: true, force: true });
-console.log("modplay module: all tests passed");
+console.log("modplay module and src/modplay.ts: all tests passed");

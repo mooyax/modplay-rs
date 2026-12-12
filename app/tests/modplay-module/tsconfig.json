@@ -8,5 +8,5 @@
     "esModuleInterop": true,
     "types": []
   },
-  "files": ["../../modules/modplay/src/index.ts", "expo-modules-core.d.ts"]
+  "files": ["../../modules/modplay/src/index.ts", "../../src/modplay.ts", "expo-modules-core.d.ts"]
 }
