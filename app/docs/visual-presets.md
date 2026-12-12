@@ -41,7 +41,7 @@ The app runs no code from outside: a new kind of layer is added to the app itsel
 }
 ```
 
-The built-in presets are all the effects of the Visual view (copper bars, afterglow, vector bobs, pattern rain, aurora, scope, kaleido, superscope, tracker fire, liquid neon, prism, full course, ripple) ([`copper.json`](../src/visuals/presets/copper.json), [`milk.json`](../src/visuals/presets/milk.json), [`bobs.json`](../src/visuals/presets/bobs.json)). A test checks that they draw **exactly the same** as the code versions they replaced (`copper.ts` and so on) (`app/tests/visual-presets/run.js`).
+The built-in presets are all the effects of the Visual view (copper bars, afterglow, vector bobs, pattern rain, aurora, scope, kaleido, superscope, tracker fire, liquid neon, prism, full course, ripple, starfield, video echo, mosaic) ([`copper.json`](../src/visuals/presets/copper.json), [`milk.json`](../src/visuals/presets/milk.json), [`bobs.json`](../src/visuals/presets/bobs.json)). A test checks that they draw **exactly the same** as the code versions they replaced (`copper.ts` and so on) (`app/tests/visual-presets/run.js`).
 
 ## The file
 
@@ -474,6 +474,77 @@ Draws its own `layers` every frame as the picture under the water, and lays wate
 
 At most 16 drops fall in one frame. The built-in "Ripple" visual is made this way: each channel drops at its own height, the bass makes bigger rings, and every bar drops one in the middle.
 
+### `starfield`: stars flying out of the middle (the classic starfield)
+
+Stars in 3-D come towards you from far away, out of a vanishing point, and grow brighter, bigger and longer as they come near; a star that passes you, or leaves the view, starts again far away. Near stars are drawn as short streaks (where the star was a little further away), so fast flight leaves lines of light.
+
+| Field | Contents |
+|---|---|
+| `count` | number of stars (1–1000, default 240) |
+| `speed` | how fast you fly: the depth crossed in a second, 1 = from the far end to you (expression, default `"0.3 + energy*0.8 + pow(beat, 3)*1.6"`: faster with the music, a push at each beat) |
+| `x`, `y` | the vanishing point, 0..1 across / down (expressions, default 0.5) |
+| `turn` | how far the field is turned around the vanishing point, in radians (expression, default 0; `"time*0.1"` turns slowly) |
+| `size` | the width of the nearest stars, in points (expression, default 2.5) |
+| `streak` | how long a streak is, as depth per unit of speed (expression, default 0.08; 0 for dots) |
+| `alpha` | how bright the stars are (expression, default 1) |
+| `color` | one colour for all (default `"#ffffff"`), or |
+| `hue` | instead: a hue for all, 0..1 (expression; `"time*0.05"` goes round the colours) |
+
+`mode` (a blend) can be added as on any layer: `"add"` makes overlapping stars glow.
+
+```json
+{ "type": "starfield", "count": 260, "streak": 0.06, "color": "#d6e4ff",
+  "x": "0.5 + sin(time*0.13)*0.12", "y": "0.5 + cos(time*0.11)*0.08", "turn": "time*0.05" }
+```
+
+The built-in "Starfield" visual is made this way, with a second field of coloured stars added over it.
+
+### Picture layers: `echo`, `mosaic`
+
+These draw their own `layers` on a picture of their own every frame and then draw that picture to the view, changed. Like `ripple`, they must be layers of the preset itself (not inside a `feedback` or another picture layer), and neither another picture layer nor a `ripple` can be inside them; a `feedback` can. `resolution` is the pixels on the long side of their picture (64–1024, default 480); inside, `w` and `h` are its size.
+
+### `echo`: the picture again, zoomed and fainter (MilkDrop's video echo)
+
+Draws the picture, then up to 3 copies of it over it, each zoomed by `zoom` once more, turned by `rotate` once more and drawn with `alpha` once more (the second copy at `alpha`², and so on). The copies can be mirrored, and can show the picture of a few frames before, so they lag behind it.
+
+| Field | Contents |
+|---|---|
+| `copies` | number of copies (1–3, default 1) |
+| `zoom` | how much bigger each copy is (expression, default 1.25; below 1 makes it smaller) |
+| `rotate` | how far each copy is turned, in radians (expression, default 0) |
+| `alpha` | how strong the first copy is (expression, 0..1, default 0.5) |
+| `flip` | `"none"` (default), `"x"` (left-right), `"y"` (up-down), `"xy"` (both), or an expression giving 0–3 in that order (MilkDrop's `echo_orient`) |
+| `delay` | frames each copy lags behind the one before (0–8, default 0; copies × delay at most 8) |
+| `mode` | how the copies are laid over the picture: a blend name (default `"normal"`; `"screen"` and `"add"` brighten) |
+| `resolution` | see above |
+| `layers` | the picture |
+
+```json
+{ "type": "echo", "copies": 2, "zoom": "1.22 + pow(beat, 2)*0.18", "flip": "x", "delay": 3, "mode": "screen",
+  "resolution": 420,
+  "layers": [ { "type": "feedback", "blur": 1, "layers": [ { "type": "waveform", "source": "channels" } ] } ] }
+```
+
+The built-in "Video echo" visual is made this way.
+
+### `mosaic`: the picture in coarse squares (AVS's mosaic)
+
+Draws the picture in square cells of one colour each. The picture is shrunk to one pixel per cell and drawn back large without smoothing, so it costs little. When the cells are smaller than 2 points the picture is drawn as it is.
+
+| Field | Contents |
+|---|---|
+| `size` | the side of a cell in points (expression, up to 64, default `"1 + pow(beat, 3)*16"`: sharp, breaking into squares at each beat) |
+| `resolution` | see above |
+| `layers` | the picture |
+
+```json
+{ "type": "mosaic", "size": "1 + pow(beat, 4)*16 + pow(bar, 10)*22",
+  "layers": [ { "type": "gradient", "colors": ["#1a0636", "#05222e"] },
+              { "type": "waveform", "source": "channels", "width": 4 } ] }
+```
+
+The built-in "Mosaic" visual is made this way: the cells grow at each beat, and grow larger at each bar.
+
 ## Limits
 
-16 layers, 32 variables, 16 shapes and 512 points in a `points` layer, 16 `let`s, 64 copies in a `shape` layer, 48 columns in a `warp` grid, 64 columns in a `ripple` grid, 1000 characters per expression.
+16 layers, 32 variables, 16 shapes and 512 points in a `points` layer, 16 `let`s, 64 copies in a `shape` layer, 48 columns in a `warp` grid, 64 columns in a `ripple` grid, 1000 stars in a `starfield`, 3 copies in an `echo`, 1000 characters per expression.
