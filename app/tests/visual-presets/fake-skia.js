@@ -9,7 +9,7 @@ function Paint() {
   return {
     _st: st,
     setColor(c) { st.color = c; }, setAlphaf(a) { st.alpha = Math.fround(a); }, setShader(s) { st.shader = s; },
-    setStyle(s) { st.style = s; }, setBlendMode(b) { st.blend = b; }, setStrokeWidth(w) { st.width = w; }, setAntiAlias(a) { st.aa = a; }, setStrokeCap(c) { st.cap = c; }, setImageFilter(f) { if (f || st.filter) st.filter = f; },
+    setStyle(s) { st.style = s; }, setBlendMode(b) { st.blend = b; }, setStrokeWidth(w) { st.width = w; }, setAntiAlias(a) { st.aa = a; }, setStrokeCap(c) { st.cap = c; }, setColorFilter(f) { st.colorFilter = f; }, setImageFilter(f) { if (f || st.filter) st.filter = f; },
   };
 }
 // drawing calls that carried a number that is not finite (NaN, Infinity), counted before the
@@ -69,6 +69,7 @@ const Skia = {
       };
     },
   },
+  ColorFilter: { MakeMatrix: (m) => ({ matrix: [...m] }) },
   ImageFilter: { MakeBlur: (sx, sy) => ({ blur: [sx, sy] }) },
   MakeVertices: (mode, positions, texs, colors, indices) => ({ mode, positions, texs, colors, indices }),
   Path: { Make: () => { const ops = []; return { ops, moveTo: (x, y) => ops.push(["M", x, y]), lineTo: (x, y) => ops.push(["L", x, y]), close: () => ops.push(["Z"]) }; } },

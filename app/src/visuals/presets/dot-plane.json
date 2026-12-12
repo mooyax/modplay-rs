@@ -1,0 +1,39 @@
+{
+  "featherplayVisual": 1,
+  "id": "dot-plane",
+  "name": {
+    "ja": "ドットプレーン",
+    "en": "Dot plane"
+  },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "layers": [
+    {
+      "type": "gradient",
+      "colors": [
+        "#02040c",
+        "#0a1030",
+        "#1a0f38"
+      ]
+    },
+    {
+      "type": "stars",
+      "count": 90,
+      "top": 0.45
+    },
+    {
+      "type": "dotPlane",
+      "cols": 36,
+      "rows": 36,
+      "source": "channels",
+      "speed": "10 + energy*12",
+      "height": "0.4 + pow(beat, 2)*0.15",
+      "tilt": "0.5 + sin(time*0.11)*0.12",
+      "turn": "time*0.1",
+      "size": 7,
+      "low": "#1f5bff",
+      "high": "#ffcf4a",
+      "blend": "additive"
+    }
+  ]
+}

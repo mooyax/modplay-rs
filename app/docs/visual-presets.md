@@ -41,7 +41,7 @@ The app runs no code from outside: a new kind of layer is added to the app itsel
 }
 ```
 
-The built-in presets are all the effects of the Visual view (copper bars, afterglow, vector bobs, pattern rain, aurora, scope, kaleido, superscope, tracker fire, liquid neon, prism, full course, ripple, starfield, video echo, mosaic) ([`copper.json`](../src/visuals/presets/copper.json), [`milk.json`](../src/visuals/presets/milk.json), [`bobs.json`](../src/visuals/presets/bobs.json)). A test checks that they draw **exactly the same** as the code versions they replaced (`copper.ts` and so on) (`app/tests/visual-presets/run.js`).
+The built-in presets are all the effects of the Visual view (copper bars, afterglow, vector bobs, pattern rain, aurora, scope, kaleido, superscope, tracker fire, liquid neon, prism, full course, ripple, starfield, video echo, mosaic, interference, dot plane) ([`copper.json`](../src/visuals/presets/copper.json), [`milk.json`](../src/visuals/presets/milk.json), [`bobs.json`](../src/visuals/presets/bobs.json)). A test checks that they draw **exactly the same** as the code versions they replaced (`copper.ts` and so on) (`app/tests/visual-presets/run.js`).
 
 ## The file
 
@@ -499,7 +499,7 @@ Stars in 3-D come towards you from far away, out of a vanishing point, and grow 
 
 The built-in "Starfield" visual is made this way, with a second field of coloured stars added over it.
 
-### Picture layers: `echo`, `mosaic`
+### Picture layers: `echo`, `mosaic`, `interference`
 
 These draw their own `layers` on a picture of their own every frame and then draw that picture to the view, changed. Like `ripple`, they must be layers of the preset itself (not inside a `feedback` or another picture layer), and neither another picture layer nor a `ripple` can be inside them; a `feedback` can. `resolution` is the pixels on the long side of their picture (64–1024, default 480); inside, `w` and `h` are its size.
 
@@ -545,6 +545,50 @@ Draws the picture in square cells of one colour each. The picture is shrunk to o
 
 The built-in "Mosaic" visual is made this way: the cells grow at each beat, and grow larger at each bar.
 
+### `interference`: the picture several times round a circle (AVS's interferences)
+
+Draws the picture 2–8 times, each moved the same distance from where it belongs in a different direction, evenly round a circle, and adds the copies together over what is under the layer. With `rgb` (the default) each copy keeps only red, green or blue, in turn: where the copies meet the picture is whole again, and its edges split into colours. The copies are made fainter so that, together, they are as bright as the picture.
+
+| Field | Contents |
+|---|---|
+| `copies` | number of copies (2–8, default 3) |
+| `distance` | how far each copy is moved, in points (expression, default `"4 + pow(beat, 2)*28"`: close together, flying apart at each beat) |
+| `angle` | the direction of the first copy, in radians (expression, default `"time*0.8"`: the copies turn round) |
+| `rgb` | `true` (default) to split the copies into red, green and blue, `false` to add them as they are |
+| `alpha` | how strong the copies are together (expression, 0..1, default 1) |
+| `resolution` | as for the other picture layers |
+| `layers` | the picture (on black: add a `clear` or `gradient` under the layer for a background) |
+
+```json
+{ "type": "interference", "copies": 3, "distance": "3 + pow(beat, 2)*24", "angle": "time*0.7",
+  "layers": [ { "type": "waveform", "source": "mix", "shape": "circle", "radius": 0.3, "color": "#ffffff" } ] }
+```
+
+The built-in "Interference" visual is made this way, with an afterglow inside the picture.
+
+### `dotPlane`: a landscape of dots (AVS's dot plane)
+
+A flat grid of glowing dots seen from above at a slant, turning slowly. Every so often a new row of heights comes in at the front, and the rows before it move back, so the plane shows the last moments of the song as hills. With `"source": "channels"` each channel is a hill across the plane, as high as its level; with `"mix"` the row is the mixed waveform, so the plane ripples up and down. Dots are coloured from `low` to `high` as they rise, and far dots fade.
+
+| Field | Contents |
+|---|---|
+| `cols`, `rows` | the grid (4–64 each, default 32 × 32; cols × rows at most 2304) |
+| `source` | `"channels"` (default) or `"mix"` |
+| `speed` | new rows a second (expression, default 14) |
+| `height` | how high a level of 1 lifts a dot, as a share of the plane's width (expression, default 0.45) |
+| `tilt` | how far the plane is tipped towards you, in radians (expression, default 0.55; 0 looks along it, 1.57 straight down) |
+| `turn` | how far the plane is turned, in radians (expression, default `"time*0.12"`) |
+| `size` | the size of the nearest dots, in points (expression, default 6) |
+| `low`, `high` | the colours of low and high dots (defaults `"#2b6cff"`, `"#ffd23f"`) |
+| `alpha` | how bright the dots are (expression, default 1) |
+
+```json
+{ "type": "dotPlane", "cols": 36, "rows": 36, "speed": "10 + energy*12", "tilt": 0.5, "turn": "time*0.1",
+  "low": "#1f5bff", "high": "#ffcf4a" }
+```
+
+The built-in "Dot plane" visual is made this way, over a night sky, with `"blend": "additive"` so the dots glow where they overlap.
+
 ## Limits
 
-16 layers, 32 variables, 16 shapes and 512 points in a `points` layer, 16 `let`s, 64 copies in a `shape` layer, 48 columns in a `warp` grid, 64 columns in a `ripple` grid, 1000 stars in a `starfield`, 3 copies in an `echo`, 1000 characters per expression.
+16 layers, 32 variables, 16 shapes and 512 points in a `points` layer, 16 `let`s, 64 copies in a `shape` layer, 48 columns in a `warp` grid, 64 columns in a `ripple` grid, 1000 stars in a `starfield`, 3 copies in an `echo`, 8 in an `interference`, 64 × 64 dots in a `dotPlane` (2304 in all), 1000 characters per expression.
