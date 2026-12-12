@@ -53,6 +53,7 @@ C/C++ のライブラリには依存しません（比較ツールだけ、任�
 - `app/store/`：ストア用の画像、サポートサイト、ストア用画像を作るスクリプト
 - `app/viz/`：ビジュアルの試作。プレイヤーの C API をそのまま WebAssembly にしたものと試験用のページ
 - `app/tests/visual-presets/`：ビジュアルプリセットのテスト（`app/` で `node tests/visual-presets/run.js`）
+- `app/tests/modplay-module/`：モジュールのJavaScript側のテスト（`app/` で `node tests/modplay-module/run.js`）
 
 ビルドは、まず `app/build-native.ps1`（または `app/build-native.sh`）で Rust のコアを iOS・Android 向けの静的ライブラリにして `app/modules/modplay` に置き、次に `app/eas-build.ps1` で EAS でアプリをビルドします。最初の手順に必要なのは rustup と cargo だけで、リンクはアプリのビルドで行います。JavaScript 側の変更は、`app/eas-update.ps1` でインストール済みのビルドに OTA アップデートとして届けられます。
 
