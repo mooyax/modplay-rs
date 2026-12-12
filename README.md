@@ -53,6 +53,7 @@ How each engine is built and how it was checked is in [Engine details](#engine-d
 - `app/store/`: the store pictures, the support site and the scripts that make the store pictures
 - `app/viz/`: the visualizer prototype: the player's C API as a plain WebAssembly module, with a test page
 - `app/tests/visual-presets/`: tests of the visual presets (`node tests/visual-presets/run.js`, run from `app/`)
+- `app/tests/modplay-module/`: tests of the module's JavaScript side (`node tests/modplay-module/run.js`, run from `app/`)
 
 To build it, `app/build-native.ps1` (or `app/build-native.sh`) builds the Rust core into static libraries for iOS and Android and puts them into `app/modules/modplay`; then `app/eas-build.ps1` builds the app with EAS. Only rustup and cargo are needed for the first step; the app build does the linking. `app/eas-update.ps1` sends changes to the JavaScript side to installed builds as an over-the-air update.
 
