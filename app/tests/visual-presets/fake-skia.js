@@ -43,6 +43,7 @@ function Canvas(log, tag) {
     translate: (x, y) => L("translate", x, y), rotate: (a, x, y) => L("rotate", a, x, y), scale: (x, y) => L("scale", x, y),
   };
 }
+let runtimeEffects = true;
 let surfaceLog = null, surfaceN = 0, atlasCalls = 0;
 // an image prints as its name in the logs
 const image = (name) => ({ toJSON: () => name, makeShaderOptions: (tx, ty, fm, mm) => ({ image: name, tx, ty, fm, mm }) });
@@ -69,6 +70,7 @@ const Skia = {
       };
     },
   },
+  RuntimeEffect: { Make: (src) => (runtimeEffects ? { src, makeShaderWithChildren: (u, ch) => ({ runtime: true, uniforms: [...u], children: ch }) } : null) },
   ColorFilter: { MakeMatrix: (m) => ({ matrix: [...m] }) },
   ImageFilter: { MakeBlur: (sx, sy) => ({ blur: [sx, sy] }) },
   MakeVertices: (mode, positions, texs, colors, indices) => ({ mode, positions, texs, colors, indices }),
@@ -77,4 +79,4 @@ const Skia = {
   FontMgr: { System: () => ({ matchFamilyStyle: (fam) => ({ fam }) }) },
   Font: (tf, size) => ({ size, getGlyphIDs: () => [tf && tf.fam === "Hiragino Sans" ? 7 : 0] }),
 };
-module.exports = { Skia, BlendMode: { Modulate: 13, SrcOver: 3, Plus: 12, Screen: 14, Overlay: 15, Darken: 16, Lighten: 17, ColorDodge: 18, ColorBurn: 19, HardLight: 20, SoftLight: 21, Difference: 22, Exclusion: 23, Multiply: 24, Hue: 25, Saturation: 26, Color: 27, Luminosity: 28 }, TileMode: { Clamp: 0, Mirror: 2 }, FilterMode: { Nearest: 0, Linear: 1 }, MipmapMode: { None: 0 }, VertexMode: { Triangles: 0 }, PaintStyle: { Fill: 0, Stroke: 1 }, StrokeCap: { Butt: 0, Round: 1, Square: 2 }, Canvas, setSurfaceLog: (l) => (surfaceLog = l), nonFinite: () => nonFinite, atlasCalls: () => atlasCalls };
+module.exports = { Skia, BlendMode: { Modulate: 13, SrcOver: 3, Plus: 12, Screen: 14, Overlay: 15, Darken: 16, Lighten: 17, ColorDodge: 18, ColorBurn: 19, HardLight: 20, SoftLight: 21, Difference: 22, Exclusion: 23, Multiply: 24, Hue: 25, Saturation: 26, Color: 27, Luminosity: 28 }, TileMode: { Clamp: 0, Mirror: 2 }, FilterMode: { Nearest: 0, Linear: 1 }, MipmapMode: { None: 0 }, VertexMode: { Triangles: 0 }, PaintStyle: { Fill: 0, Stroke: 1 }, StrokeCap: { Butt: 0, Round: 1, Square: 2 }, Canvas, setSurfaceLog: (l) => (surfaceLog = l), setRuntimeEffects: (on) => (runtimeEffects = on), nonFinite: () => nonFinite, atlasCalls: () => atlasCalls };
