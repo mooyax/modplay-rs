@@ -2,7 +2,7 @@
 
 [English](README.md) | 日本語
 
-libopenmpt を使っているアプリで、libopenmpt の代わりに modplay-rs の Rust エンジンを使うための一式です。
+libopenmpt を使っているアプリで、libopenmpt の代わりに Rust 製のエンジン（[featheraudio](https://github.com/mooyax/featheraudio) のものを modplay-rs 経由で）を使うための一式です。
 
 - `ahmod/` — Rust の静的ライブラリ。libopenmpt と**同じ名前の C 関数**（`openmpt_module_create_from_memory2`、`openmpt_module_read_float_stereo` など、よく使うもの）を出しています。そのため、libopenmpt を呼んでいる既存のコードはそのまま動きます。
   - IT と S3M は IT エンジン、XM は XM エンジン（ft2-clone の移植）、MOD は ProTracker エンジンで鳴らします。

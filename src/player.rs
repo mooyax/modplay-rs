@@ -565,7 +565,9 @@ impl Player for ItEnginePlayer {
     }
 
     fn vu(&self, ch: usize) -> VuState {
-        if self.is_muted(ch) || !self.p.playing {
+        // channels the song does not have are silent (the engine does not check the index;
+        // past the song's channels are its background NNA voices, then nothing)
+        if ch >= self.num_channels() || self.is_muted(ch) || !self.p.playing {
             return VuState::Level(0);
         }
         VuState::Level((self.p.level(ch).sqrt() * 48.0 + 0.5).min(48.0) as u8)
@@ -589,8 +591,10 @@ impl Player for ItEnginePlayer {
         Some(Wave { data, looped, ref_pitch: 60.0, ref_rate: s.c5speed as f32, env })
     }
     fn scope(&self, ch: usize) -> Option<ScopeData> {
-        // always Some: this backend has the real waveform (silence = volume 0)
-        Some(match self.p.scope(ch) {
+        // always Some: this backend has the real waveform (silence = volume 0);
+        // a channel the song does not have is silent (see `vu`)
+        let real = if ch < self.num_channels() { self.p.scope(ch) } else { None };
+        Some(match real {
             Some((samples, volume)) => ScopeData { samples, volume },
             None => ScopeData { samples: [0; 40], volume: 0 },
         })
@@ -779,7 +783,9 @@ impl Player for XmEnginePlayer {
         c
     }
     fn vu(&self, ch: usize) -> VuState {
-        if self.is_muted(ch) || !self.p.playing {
+        // the engine indexes its voices by channel without a bounds check; past the song's
+        // channels are its fade-out voices, then nothing
+        if ch >= self.p.m.num_channels || self.is_muted(ch) || !self.p.playing {
             return VuState::Level(0);
         }
         VuState::Level((self.p.level(ch).sqrt() * 48.0 + 0.5).min(48.0) as u8)
@@ -798,7 +804,9 @@ impl Player for XmEnginePlayer {
         Some(Wave { data, looped, ref_pitch: 48.0 - s.relative_note as f32 - s.finetune as f32 / 128.0, ref_rate: 8363.0, env })
     }
     fn scope(&self, ch: usize) -> Option<ScopeData> {
-        Some(match self.p.scope(ch) {
+        // a channel the song does not have is silent (see `vu`)
+        let real = if ch < self.p.m.num_channels { self.p.scope(ch) } else { None };
+        Some(match real {
             Some((samples, volume)) => ScopeData { samples, volume },
             None => ScopeData { samples: [0; 40], volume: 0 },
         })
@@ -1049,6 +1057,6 @@ pub fn load_with(data: &[u8], output_rate: u32, stereo_separation: u8, prefer_op
     {
         Pt2Player::load(data, output_rate, stereo_separation)
             .map(|p| Box::new(p) as Box<dyn Player>)
-            .map_err(|e| format!("{e} (built without libopenmpt: IT/XM/S3M are not supported)"))
+            .map_err(|e| format!("{e} (not a MOD, XM, IT or S3M module; other formats need a build with libopenmpt)"))
     }
 }

@@ -14,6 +14,12 @@ type Subscription = { remove(): void };
 
 const N = requireNativeModule("Modplay");
 
+// The channel count of the song loaded (0: none). Players built before featheraudio PR #1 and
+// modplay-rs PR #6 end the app when a scope is asked of a channel the song does not have (an
+// XM past twice its channels), and the screens can still ask with the last song's channels
+// for a frame after the next song is loaded; scopes() keeps such channels away from them.
+let songChannels = 0;
+
 export type SongInfo = {
   title: string;
   /** "MOD", "XM (Rust engine)", "IT", "S3M" ... */
@@ -66,6 +72,7 @@ export function init(): boolean {
 /** Stops the output and frees the song. */
 export function shutdown(): void {
   N.shutdown();
+  songChannels = 0;
 }
 export function sampleRate(): number {
   return N.sampleRate();
@@ -76,10 +83,14 @@ export function sampleRate(): number {
  * and is heard if playing (see play / pause). Throws if the file cannot be read or played.
  */
 export function load(uri: string, options: LoadOptions = {}): SongInfo {
-  return JSON.parse(N.load(uri, options.loop ?? true, options.stereoSeparation ?? 20));
+  // (a song that fails to load leaves the last one playing, and its channel count)
+  const info: SongInfo = JSON.parse(N.load(uri, options.loop ?? true, options.stereoSeparation ?? 20));
+  songChannels = typeof info.channels === "number" && info.channels > 0 ? Math.floor(info.channels) : 0;
+  return info;
 }
 export function unload(): void {
   N.unload();
+  songChannels = 0;
 }
 
 /** Starts (or resumes) the output: the song is heard, also in the background. */
@@ -122,11 +133,21 @@ export function vu(): number[] {
 }
 /**
  * Waveforms for display ("scopes"): 40 points (-1..1, scaled by the volume) of the sample
- * each channel is playing, one array per channel asked for.
+ * each channel is playing, one array per channel asked for. A channel the song does not have
+ * is flat (the player is not asked about it).
  */
 export function scopes(channels: number[]): number[][] {
-  const flat: number[] = N.scopes(channels);
-  return channels.map((_, i) => flat.slice(i * 40, i * 40 + 40));
+  const real = channels.filter(isSongChannel);
+  const flat: number[] = real.length ? N.scopes(real) : [];
+  let k = 0;
+  return channels.map((ch) => {
+    if (!isSongChannel(ch)) return new Array<number>(40).fill(0);
+    const i = k++;
+    return flat.slice(i * 40, i * 40 + 40);
+  });
+}
+function isSongChannel(ch: number): boolean {
+  return Number.isInteger(ch) && ch >= 0 && ch < songChannels;
 }
 export function setMuted(channel: number, muted: boolean): void {
   N.setMuted(channel, muted);
