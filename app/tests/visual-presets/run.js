@@ -489,7 +489,7 @@ console.log("all ok");
 // frame with no NaN or Infinity in a drawing call)
 const DOC_SAMPLES = ["swirl", "neon-ring"];
 for (const id of ["swirl", "neon-ring", "scope", "kaleido", "superscope", "tracker-fire", "liquid-neon", "prism",
-  "full-course", "ripple", "starfield", "echo", "mosaic"]) {
+  "full-course", "ripple", "starfield", "echo", "mosaic", "interference", "dot-plane"]) {
   const sw = loadPreset(DOC_SAMPLES.includes(id) ? require(path.join(here, `../../docs/visuals/${id}.json`)) : P(`${id}.json`), { builtin: true });
   assert.strictEqual(sw.id, id);
   const log = [];
@@ -660,13 +660,67 @@ for (const id of ["swirl", "neon-ring", "scope", "kaleido", "superscope", "track
   console.log("ok mosaic");
 }
 
-// ---- the examples of the starfield, echo and mosaic sections of the docs load
+// ---- the examples of the starfield, echo, mosaic, interference and dotPlane sections of the docs load
 {
   for (const doc of ["visual-presets.md", "visual-presets.ja.md"]) {
     const md = fs.readFileSync(path.join(here, "../../docs", doc), "utf8");
-    const blocks = [...md.matchAll(/```json\n(\{ "type": "(?:starfield|echo|mosaic)"[\s\S]*?)```/g)].map((m) => m[1]);
-    assert.strictEqual(blocks.length, 3, doc);
+    const blocks = [...md.matchAll(/```json\n(\{ "type": "(?:starfield|echo|mosaic|interference|dotPlane)"[\s\S]*?)```/g)].map((m) => m[1]);
+    assert.strictEqual(blocks.length, 5, doc);
     for (const b of blocks) loadPreset({ featherplayVisual: 1, name: "doc", layers: [JSON.parse(b)] }).create({ w: 200, h: 100, scale: 1 });
   }
   console.log("ok docs examples");
+}
+
+// ---- interference: copies of the picture round a circle, added; with rgb each keeps one colour
+{
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "interference", rgb: "yes", layers: [{ type: "clear" }] }] }, "layers[0].rgb");
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "interference", copies: 9, layers: [{ type: "clear" }] }] }, "layers[0].copies");
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "feedback", layers: [{ type: "interference", layers: [{ type: "clear" }] }] }] }, "an interference layer cannot be inside");
+  const base = { notes: [], scopes: [], rows: [], energy: 0, channels: [0], vu: [0], instrument: [1], order: 0, row: 0, title: "", time: 0 };
+  const run = (layer) => {
+    const m = loadPreset({ featherplayVisual: 1, name: "i", layers: [{ ...layer, type: "interference", resolution: 100, layers: [{ type: "clear", color: "#ffffff" }] }] });
+    fake.setSurfaceLog([]);
+    const lg = [];
+    m.create({ w: 200, h: 100, scale: 1 }).draw(fake.Canvas(lg, "screen"), base);
+    return lg.filter((l) => l[1] === "drawImageRect");
+  };
+  const three = run({ distance: 10, angle: 0 });
+  assert.strictEqual(three.length, 3);
+  assert.ok(three.every((l) => l[5].blend === 12 && l[5].alpha === 1), "added, each at full strength");
+  const near = (a, b) => Math.abs(a - b) < 1e-5;
+  assert.ok(near(three[0][4].x, 10) && near(three[0][4].y, 0) && near(three[1][4].x, -5) && near(three[1][4].y, 10 * Math.sin((2 * Math.PI) / 3)), "round a circle");
+  assert.deepStrictEqual(three.map((l) => [0, 6, 12].map((j) => l[5].colorFilter.matrix[j])), [[1, 0, 0], [0, 1, 0], [0, 0, 1]], "red, green, blue");
+  assert.deepStrictEqual(run({ copies: 6 }).map((l) => l[5].alpha), [0.5, 0.5, 0.5, 0.5, 0.5, 0.5], "two copies of each colour, at half");
+  const plain = run({ copies: 4, rgb: false, alpha: 0.8 });
+  assert.ok(plain.every((l) => near(l[5].alpha, 0.2) && !l[5].colorFilter), "without rgb: a quarter each, no colour filter");
+  console.log("ok interference");
+}
+
+// ---- dotPlane: a grid of dots drawn back to front; the newest row (at the front) rises with
+// the channels' levels
+{
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "dotPlane", cols: 64, rows: 64 }] }, "layers[0].rows");
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "dotPlane", source: "spectrum" }] }, "layers[0].source");
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "dotPlane", high: "instrument" }] }, "layers[0].high");
+  const m = loadPreset({ featherplayVisual: 1, name: "d", layers: [{ type: "dotPlane", cols: 8, rows: 6, speed: 60, turn: 0 }] });
+  fake.setSurfaceLog([]);
+  const st = m.create({ w: 200, h: 200, scale: 1 });
+  const frame = (t, vu) => {
+    const lg = [];
+    st.draw(fake.Canvas(lg, "screen"), { notes: [], scopes: [], rows: [], energy: 0, channels: [0, 1], vu, instrument: [1, 1], order: 0, row: 0, title: "", time: t });
+    return lg.filter((l) => l[1] === "drawImageRect" && l[2] === "sprite");
+  };
+  const calm = frame(0, [0, 0]);
+  assert.strictEqual(calm.length, 48, "one dot per point of the grid");
+  assert.ok(calm.every((l) => l[3].x === 0), "flat: all dots of the lowest level");
+  const sizes = calm.map((l) => l[4].w);
+  assert.ok(sizes.every((v, i) => i === 0 || v >= sizes[i - 1] - 1e-9), "far (small) dots first");
+  // one frame of a loud first channel brings in two new rows (60 rows a second)
+  const loud = frame(1 / 30, [1, 0]);
+  assert.strictEqual(loud.length, 48);
+  const meanY = (ls) => ls.reduce((t, l) => t + l[4].y + l[4].h / 2, 0) / ls.length;
+  const half = (ls, near) => (near ? ls.slice(24) : ls.slice(0, 24));
+  assert.ok(meanY(half(loud, true)) < meanY(half(calm, true)) - 2, "the near dots rise");
+  assert.ok(Math.abs(meanY(half(loud, false)) - meanY(half(calm, false))) < 0.5, "the far rows are still flat");
+  console.log("ok dotPlane");
 }
