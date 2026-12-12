@@ -5,7 +5,7 @@
 import { Canvas, Picture, Skia, type SkPicture } from "@shopify/react-native-skia";
 import { useEffect, useRef, useState } from "react";
 import { AppState, PixelRatio, View, type LayoutChangeEvent } from "react-native";
-import * as Modplay from "../../modules/modplay/src";
+import * as Modplay from "../modplay";
 import { songKinds } from "./kinds";
 import type { Note, VisualFrame, VisualModule, VisualState } from "./types";
 

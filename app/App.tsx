@@ -11,7 +11,7 @@ import { BackHandler, Linking, PermissionsAndroid, Platform, StatusBar, View } f
 import { File, Paths } from "expo-file-system";
 import * as DocumentPicker from "expo-document-picker";
 import { useFonts } from "expo-font";
-import * as Modplay from "./modules/modplay/src";
+import * as Modplay from "./src/modplay";
 import { resolveLang, translator } from "./src/i18n";
 import { findTheme } from "./src/theme";
 import { Ctx, Text } from "./src/ui";
