@@ -41,7 +41,7 @@ The app runs no code from outside: a new kind of layer is added to the app itsel
 }
 ```
 
-The built-in presets are all the effects of the Visual view (copper bars, afterglow, vector bobs, pattern rain, aurora, scope, kaleido, superscope, tracker fire, liquid neon, prism, full course, ripple, starfield, video echo, mosaic, interference, dot plane) ([`copper.json`](../src/visuals/presets/copper.json), [`milk.json`](../src/visuals/presets/milk.json), [`bobs.json`](../src/visuals/presets/bobs.json)). A test checks that they draw **exactly the same** as the code versions they replaced (`copper.ts` and so on) (`app/tests/visual-presets/run.js`).
+The built-in presets are all the effects of the Visual view (copper bars, afterglow, vector bobs, pattern rain, aurora, scope, kaleido, superscope, tracker fire, liquid neon, prism, full course, ripple, starfield, video echo, mosaic, interference, dot plane, bump) ([`copper.json`](../src/visuals/presets/copper.json), [`milk.json`](../src/visuals/presets/milk.json), [`bobs.json`](../src/visuals/presets/bobs.json)). A test checks that they draw **exactly the same** as the code versions they replaced (`copper.ts` and so on) (`app/tests/visual-presets/run.js`).
 
 ## The file
 
@@ -499,7 +499,7 @@ Stars in 3-D come towards you from far away, out of a vanishing point, and grow 
 
 The built-in "Starfield" visual is made this way, with a second field of coloured stars added over it.
 
-### Picture layers: `echo`, `mosaic`, `interference`
+### Picture layers: `echo`, `mosaic`, `interference`, `bump`
 
 These draw their own `layers` on a picture of their own every frame and then draw that picture to the view, changed. Like `ripple`, they must be layers of the preset itself (not inside a `feedback` or another picture layer), and neither another picture layer nor a `ripple` can be inside them; a `feedback` can. `resolution` is the pixels on the long side of their picture (64–1024, default 480); inside, `w` and `h` are its size.
 
@@ -588,6 +588,29 @@ A flat grid of glowing dots seen from above at a slant, turning slowly. Every so
 ```
 
 The built-in "Dot plane" visual is made this way, over a night sky, with `"blend": "additive"` so the dots glow where they overlap.
+
+### `bump`: the picture in relief, lit by a moving light (AVS's bump)
+
+Treats the brightness of the picture as heights and lights it from a light that moves over it: each pixel's slope turns it towards the light or away from it, so bright shapes stand out like relief, with a shine where they face the light. The light also brightens the flat parts near it, as a soft spot. A small shader works this out on the picture's own surface every frame. On a device that cannot run the shader the picture is drawn as it is.
+
+| Field | Contents |
+|---|---|
+| `x`, `y` | where the light is, 0..1 across / down (expressions, default `"0.5 + cos(time*0.7)*0.3"`, `"0.5 + sin(time*0.9)*0.3"`: round and round) |
+| `height` | how high the light is above the picture, as a share of its short side (expression, default 0.2; lower makes longer shadows) |
+| `reach` | how far the light reaches, as a share of the picture's long side (expression, default 0.6) |
+| `depth` | how deep the relief is (expression, up to 50, default `"4 + bassAtt*6"`: deeper with the bass) |
+| `ambient` | how bright the picture is where the light does not reach (expression, 0..1, default 0.3) |
+| `shine` | how strong the shine is (expression, default 0.5; 0 for none) |
+| `resolution` | as for the other picture layers |
+| `layers` | the picture. Smooth pictures (soft edges, a `feedback` with `blur`) make the best relief |
+
+```json
+{ "type": "bump", "depth": "5 + bassAtt*8", "ambient": 0.25, "shine": 0.7,
+  "layers": [ { "type": "feedback", "blur": 2, "keep": 0.9,
+                "layers": [ { "type": "waveform", "source": "channels", "shape": "circle", "width": 5 } ] } ] }
+```
+
+The built-in "Bump" visual is made this way, with a dark gradient over the picture so the light shows on the background too.
 
 ## Limits
 

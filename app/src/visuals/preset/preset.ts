@@ -1754,7 +1754,87 @@ function dotPlaneLayer(r: Reader, o: Json, path: string): Layer {
   };
 }
 
-const LAYER_TYPES = ["clear", "fade", "gradient", "stars", "rings", "beams", "feedback", "perChannel", "ribbon", "points", "sparks", "rain", "waveform", "shape", "tint", "ripple", "starfield", "echo", "mosaic", "interference", "dotPlane"];
+/** AVS's bump: the picture's brightness as heights, lit from one side by a moving light */
+const BUMP_SKSL = `
+uniform shader image;
+uniform float2 light;
+uniform float lightZ;
+uniform float depth;
+uniform float ambient;
+uniform float shine;
+uniform float reach;
+
+float lum(float2 p) {
+  float4 c = image.eval(p);
+  return dot(c.rgb, float3(0.299, 0.587, 0.114));
+}
+
+half4 main(float2 p) {
+  float dx = lum(p - float2(1, 0)) - lum(p + float2(1, 0));
+  float dy = lum(p - float2(0, 1)) - lum(p + float2(0, 1));
+  float3 n = normalize(float3(dx * depth, dy * depth, 1));
+  float3 L = float3(light - p, lightZ);
+  float d = length(L);
+  L = L / d;
+  float att = 1 / (1 + (d * d) / (reach * reach));
+  float diff = max(dot(n, L), 0) * att;
+  float3 H = normalize(L + float3(0, 0, 1));
+  float spec = pow(max(dot(n, H), 0), 24) * shine * att;
+  float4 c = image.eval(p);
+  return half4(c.rgb * (ambient + diff * (1 - ambient)) + spec, 1);
+}`;
+
+/**
+ * AVS's bump: the picture embossed and lit by a light that moves over it. Each pixel's slope
+ * (the brightness of its neighbours) tilts it towards or away from the light, so bright shapes
+ * stand out like relief. Worked out by a small shader on the picture's own surface. If the shader
+ * cannot be made on the device, the picture is drawn as it is.
+ */
+function bumpLayer(r: Reader, o: Json, path: string, size: VisualSize, depth: number): Layer {
+  r.keys(o, path, ["type", "x", "y", "height", "reach", "depth", "ambient", "shine", "resolution", "layers"]);
+  const lx = r.expr(o.x, `${path}.x`, [], "0.5 + cos(time*0.7)*0.3");
+  const ly = r.expr(o.y, `${path}.y`, [], "0.5 + sin(time*0.9)*0.3");
+  const lz = r.expr(o.height, `${path}.height`, [], 0.2);
+  const reach = r.expr(o.reach, `${path}.reach`, [], 0.6);
+  const dep = r.expr(o.depth, `${path}.depth`, [], "4 + bassAtt*6");
+  const ambient = r.expr(o.ambient, `${path}.ambient`, [], 0.3);
+  const shine = r.expr(o.shine, `${path}.shine`, [], 0.5);
+  const pic = pictureOf(r, o, path, size, depth, "bump");
+  // (compiled when the preset is loaded; null where the device cannot)
+  const effect = Skia.RuntimeEffect.Make(BUMP_SKSL);
+  const lit = effect ? Skia.Surface.Make(pic.sw, pic.sh) : null;
+  const plain = Skia.Paint();
+  const shade = Skia.Paint();
+  const clamp01 = (v: number) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0));
+  return {
+    draw(c, f, s, ctx) {
+      const img = pic.draw(f, s);
+      if (!img) return;
+      const src = Skia.XYWHRect(0, 0, pic.sw, pic.sh), view = Skia.XYWHRect(0, 0, ctx.w, ctx.h);
+      if (!effect || !lit) {
+        c.drawImageRect(img, src, view, plain);
+        return;
+      }
+      const long = Math.max(pic.sw, pic.sh), short = Math.min(pic.sw, pic.sh);
+      const fin = (v: number, d: number) => (Number.isFinite(v) ? v : d);
+      const uniforms = [
+        fin(lx(s), 0.5) * pic.sw, fin(ly(s), 0.5) * pic.sh,
+        Math.max(1, fin(lz(s), 0.2) * short),
+        Math.min(50, Math.max(0, fin(dep(s), 4))),
+        clamp01(ambient(s)),
+        Math.max(0, fin(shine(s), 0.5)),
+        Math.max(1, fin(reach(s), 0.6) * long),
+      ];
+      shade.setShader(effect.makeShaderWithChildren(uniforms, [img.makeShaderOptions(TileMode.Clamp, TileMode.Clamp, FilterMode.Nearest, MipmapMode.None)]));
+      const g = lit.getCanvas();
+      g.drawRect(src, shade);
+      lit.flush();
+      c.drawImageRect(lit.makeImageSnapshot(), src, view, plain);
+    },
+  };
+}
+
+const LAYER_TYPES = ["clear", "fade", "gradient", "stars", "rings", "beams", "feedback", "perChannel", "ribbon", "points", "sparks", "rain", "waveform", "shape", "tint", "ripple", "starfield", "echo", "mosaic", "interference", "dotPlane", "bump"];
 
 function readLayers(r: Reader, v: unknown, path: string, size: VisualSize, depth: number): Layer[] {
   if (!Array.isArray(v) || !v.length) throw new PresetError(path, "expected a list of at least one layer");
@@ -1854,6 +1934,7 @@ function readLayer(r: Reader, o: Json, lp: string, size: VisualSize, depth: numb
       case "mosaic": return mosaicLayer(r, o, lp, size, depth);
       case "interference": return interferenceLayer(r, o, lp, size, depth);
       case "dotPlane": return dotPlaneLayer(r, o, lp);
+      case "bump": return bumpLayer(r, o, lp, size, depth);
       default: throw new PresetError(`${lp}.type`, `expected one of ${LAYER_TYPES.join(", ")}`);
     }
   }

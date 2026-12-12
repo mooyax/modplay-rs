@@ -489,7 +489,7 @@ console.log("all ok");
 // frame with no NaN or Infinity in a drawing call)
 const DOC_SAMPLES = ["swirl", "neon-ring"];
 for (const id of ["swirl", "neon-ring", "scope", "kaleido", "superscope", "tracker-fire", "liquid-neon", "prism",
-  "full-course", "ripple", "starfield", "echo", "mosaic", "interference", "dot-plane"]) {
+  "full-course", "ripple", "starfield", "echo", "mosaic", "interference", "dot-plane", "bump"]) {
   const sw = loadPreset(DOC_SAMPLES.includes(id) ? require(path.join(here, `../../docs/visuals/${id}.json`)) : P(`${id}.json`), { builtin: true });
   assert.strictEqual(sw.id, id);
   const log = [];
@@ -660,12 +660,12 @@ for (const id of ["swirl", "neon-ring", "scope", "kaleido", "superscope", "track
   console.log("ok mosaic");
 }
 
-// ---- the examples of the starfield, echo, mosaic, interference and dotPlane sections of the docs load
+// ---- the examples of the starfield, echo, mosaic, interference, dotPlane and bump sections of the docs load
 {
   for (const doc of ["visual-presets.md", "visual-presets.ja.md"]) {
     const md = fs.readFileSync(path.join(here, "../../docs", doc), "utf8");
-    const blocks = [...md.matchAll(/```json\n(\{ "type": "(?:starfield|echo|mosaic|interference|dotPlane)"[\s\S]*?)```/g)].map((m) => m[1]);
-    assert.strictEqual(blocks.length, 5, doc);
+    const blocks = [...md.matchAll(/```json\n(\{ "type": "(?:starfield|echo|mosaic|interference|dotPlane|bump)"[\s\S]*?)```/g)].map((m) => m[1]);
+    assert.strictEqual(blocks.length, 6, doc);
     for (const b of blocks) loadPreset({ featherplayVisual: 1, name: "doc", layers: [JSON.parse(b)] }).create({ w: 200, h: 100, scale: 1 });
   }
   console.log("ok docs examples");
@@ -723,4 +723,33 @@ for (const id of ["swirl", "neon-ring", "scope", "kaleido", "superscope", "track
   assert.ok(meanY(half(loud, true)) < meanY(half(calm, true)) - 2, "the near dots rise");
   assert.ok(Math.abs(meanY(half(loud, false)) - meanY(half(calm, false))) < 0.5, "the far rows are still flat");
   console.log("ok dotPlane");
+}
+
+// ---- bump: the picture through a lighting shader on its own surface; without the shader (a
+// device that cannot make it) the picture as it is
+{
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "feedback", layers: [{ type: "bump", layers: [{ type: "clear" }] }] }] }, "a bump layer cannot be inside");
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "bump", layers: [{ type: "ripple", layers: [{ type: "clear" }] }] }] }, "cannot be inside");
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "bump", glow: 1, layers: [{ type: "clear" }] }] }, "glow");
+  const preset = { featherplayVisual: 1, name: "b", layers: [{ type: "bump", x: 0.25, y: 0.5, height: 0.5, reach: 1, depth: 80, ambient: 2, shine: 0.4, resolution: 100, layers: [{ type: "clear", color: "#808080" }] }] };
+  const frame = { notes: [], scopes: [], rows: [], energy: 0, channels: [0], vu: [0], instrument: [1], order: 0, row: 0, title: "", time: 0 };
+  const run = () => {
+    const slog = [], lg = [];
+    fake.setSurfaceLog(slog);
+    loadPreset(preset).create({ w: 200, h: 100, scale: 1 }).draw(fake.Canvas(lg, "screen"), frame);
+    return { slog, lg };
+  };
+  const lit = run();
+  const shaded = lit.slog.find((l) => l[1] === "drawRect" && l[3].shader && l[3].shader.runtime);
+  assert.ok(shaded, "the shader is drawn on a surface");
+  // light at 25 px across, 25 down, 25 high (half the short side), depth capped at 50, ambient at 1, reach 100 px
+  assert.deepStrictEqual(shaded[3].shader.uniforms, [25, 25, 25, 50, 1, 0.4, 100]);
+  assert.strictEqual(shaded[3].shader.children[0].fm, 0, "the picture is read pixel by pixel");
+  assert.deepStrictEqual(lit.lg.map((l) => l[1]), ["drawImageRect"]);
+  fake.setRuntimeEffects(false);
+  const plain = run();
+  fake.setRuntimeEffects(true);
+  assert.ok(!plain.slog.some((l) => l[3] && l[3].shader && l[3].shader.runtime), "no shader");
+  assert.deepStrictEqual(plain.lg.map((l) => l[1]), ["drawImageRect"], "the picture as it is");
+  console.log("ok bump");
 }
