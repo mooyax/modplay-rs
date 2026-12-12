@@ -41,7 +41,7 @@ The app runs no code from outside: a new kind of layer is added to the app itsel
 }
 ```
 
-The built-in presets are all the effects of the Visual view (copper bars, afterglow, vector bobs, pattern rain, aurora, scope, kaleido, superscope, tracker fire, liquid neon, prism, full course) ([`copper.json`](../src/visuals/presets/copper.json), [`milk.json`](../src/visuals/presets/milk.json), [`bobs.json`](../src/visuals/presets/bobs.json)). A test checks that they draw **exactly the same** as the code versions they replaced (`copper.ts` and so on) (`app/tests/visual-presets/run.js`).
+The built-in presets are all the effects of the Visual view (copper bars, afterglow, vector bobs, pattern rain, aurora, scope, kaleido, superscope, tracker fire, liquid neon, prism, full course, ripple) ([`copper.json`](../src/visuals/presets/copper.json), [`milk.json`](../src/visuals/presets/milk.json), [`bobs.json`](../src/visuals/presets/bobs.json)). A test checks that they draw **exactly the same** as the code versions they replaced (`copper.ts` and so on) (`app/tests/visual-presets/run.js`).
 
 ## The file
 
@@ -448,6 +448,32 @@ Lays one colour over the whole view, with a blend: by default `"color"`, so what
 
 It colours what was drawn before it in the same picture: put it last, or inside a `feedback` to colour the trails too.
 
+### `ripple`: water over a picture (the classic two-buffer ripple)
+
+Draws its own `layers` every frame as the picture under the water, and lays water over it. The water is a height map, one height per point of a grid; every step each point becomes the sum of its four neighbours / 2 minus its height two steps before, and is damped (the ripple effect of the demo days). Where the water slopes, the picture under it is moved (a displacement map: the left neighbour minus the right, the upper minus the lower), and a slope facing the light (up and left) is brightened. Notes, beats or bars drop bumps into the water. While the water is calm the picture is drawn as it is, at no extra cost. It must be a layer of the preset itself (not inside a `feedback`), and a `feedback` or `rain` cannot be inside it.
+
+| Field | Contents |
+|---|---|
+| `grid` | columns of the height map (8–64, default 48); the rows follow the shape of the view. The picture bends at these points, so a finer grid shows finer ripples and costs more |
+| `damping` | what a wave keeps each step, 0.5–0.999 (default 0.97; lower = calms sooner) |
+| `speed` | steps a second (10–120, default 60): how fast the rings spread |
+| `refraction` | how far the picture moves for a slope of 1, in points (expression, default 12) |
+| `light` | how bright a slope facing the light gets (expression, default 0.35; 0 for none) |
+| `resolution` | pixels on the long side of the picture under the water (64–1024, default 480); inside, `w` and `h` are its size |
+| `drops` | up to 4, each with `on` (`"note"` by default, `"beat"` or `"bar"`), `when` (expression: whether), `x`, `y` (where, 0..1 across / down), `radius` (in cells of the grid, up to 8, default 1.5), `strength` (height, default 1). Their expressions can use the note's `pitch`, `ins`, `ch`, its channel's place `i` and level `vu`, and `rand()`. A note drop falls by default where its pitch is across, at a random height |
+| `layers` | the picture under the water |
+
+```json
+{ "type": "ripple", "grid": 44, "refraction": 16, "light": 0.4,
+  "drops": [
+    { "x": "clamp((pitch - 24) / 60, 0, 1)", "y": "0.12 + mod(i*0.618, 1)*0.76", "strength": "(pitch < 36 ? 2.4 : 1.2) * (0.5 + vu*0.7)" },
+    { "on": "bar", "radius": 5, "strength": 2.5 }
+  ],
+  "layers": [ { "type": "gradient", "colors": ["#021018", "#0e6b6b"] } ] }
+```
+
+At most 16 drops fall in one frame. The built-in "Ripple" visual is made this way: each channel drops at its own height, the bass makes bigger rings, and every bar drops one in the middle.
+
 ## Limits
 
-16 layers, 32 variables, 16 shapes and 512 points in a `points` layer, 16 `let`s, 64 copies in a `shape` layer, 48 columns in a `warp` grid, 1000 characters per expression.
+16 layers, 32 variables, 16 shapes and 512 points in a `points` layer, 16 `let`s, 64 copies in a `shape` layer, 48 columns in a `warp` grid, 64 columns in a `ripple` grid, 1000 characters per expression.

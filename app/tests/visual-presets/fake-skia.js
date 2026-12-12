@@ -70,7 +70,7 @@ const Skia = {
     },
   },
   ImageFilter: { MakeBlur: (sx, sy) => ({ blur: [sx, sy] }) },
-  MakeVertices: (mode, positions, texs, colors, indices) => ({ mode, positions, texs, indices }),
+  MakeVertices: (mode, positions, texs, colors, indices) => ({ mode, positions, texs, colors, indices }),
   Path: { Make: () => { const ops = []; return { ops, moveTo: (x, y) => ops.push(["M", x, y]), lineTo: (x, y) => ops.push(["L", x, y]), close: () => ops.push(["Z"]) }; } },
   // one family has katakana (so both the kana pool and the fallback are exercised by name)
   FontMgr: { System: () => ({ matchFamilyStyle: (fam) => ({ fam }) }) },
