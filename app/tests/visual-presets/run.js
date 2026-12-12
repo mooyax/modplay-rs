@@ -489,7 +489,7 @@ console.log("all ok");
 // frame with no NaN or Infinity in a drawing call)
 const DOC_SAMPLES = ["swirl", "neon-ring"];
 for (const id of ["swirl", "neon-ring", "scope", "kaleido", "superscope", "tracker-fire", "liquid-neon", "prism",
-  "full-course"]) {
+  "full-course", "ripple"]) {
   const sw = loadPreset(DOC_SAMPLES.includes(id) ? require(path.join(here, `../../docs/visuals/${id}.json`)) : P(`${id}.json`), { builtin: true });
   assert.strictEqual(sw.id, id);
   const log = [];
@@ -503,4 +503,61 @@ for (const id of ["swirl", "neon-ring", "scope", "kaleido", "superscope", "track
   const ms = Number(process.hrtime.bigint() - t2) / 1e6 / fr.length;
   if (id === "swirl") assert.strictEqual(log.filter((l) => l[1] === "drawVertices").length, fr.length - 1);
   console.log(`${id} preset: ${ms.toFixed(3)} ms per frame (64 channels)`);
+}
+
+// ---- ripple: the two-buffer water. A drop bends the picture where it falls, the bend spreads out
+// as a ring, the light follows the slope, and the water calms down again (then the picture is
+// drawn as it is, with no mesh). The same drop at 30 frames a second moves the waves as far.
+{
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "feedback", layers: [{ type: "ripple", layers: [{ type: "clear" }] }] }] }, "cannot be inside");
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "ripple", layers: [{ type: "feedback", layers: [{ type: "clear" }] }] }] }, "cannot be inside");
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "ripple", drops: [{ on: "tick" }], layers: [{ type: "clear" }] }] }, "layers[0].drops[0].on");
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "ripple", drops: [{ x: "q" }], layers: [{ type: "clear" }] }] }, 'layers[0].drops[0].x: unknown name "q"');
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "ripple" }] }, "layers[0].layers");
+  bad({ featherplayVisual: 1, name: "x", layers: [{ type: "ripple", grid: 200, layers: [{ type: "clear" }] }] }, "layers[0].grid");
+  const water = (fps) => {
+    const mod = loadPreset({ featherplayVisual: 1, name: "water", layers: [{ type: "ripple", grid: 16, light: 0.5, drops: [{ x: 0.5, y: 0.5, radius: 2, strength: 2 }], layers: [{ type: "clear", color: "#204060" }] }] });
+    fake.setSurfaceLog([]);
+    const st = mod.create({ w: 160, h: 160, scale: 1 });
+    const log = [];
+    const c = fake.Canvas(log, "screen");
+    const base = { scopes: [], rows: [], energy: 0, channels: [0], vu: [0], instrument: [1], order: 0, row: 0, title: "" };
+    let frame = 0;
+    // draws the frames up to `sec` seconds (a note in the first one), returns the last drawing call
+    return (sec) => {
+      let last = null;
+      for (; frame <= Math.round(sec * fps); frame++) {
+        log.length = 0;
+        st.draw(c, { ...base, time: frame / fps, notes: frame === 1 ? [{ ch: 0, ins: 1, pitch: 40 }] : [] });
+        last = log.find((l) => l[1] === "drawVertices" || l[1] === "drawImageRect");
+      }
+      return last;
+    };
+  };
+  // how far from the middle the picture is bent (in points), how many points are bent
+  const bent = (call) => {
+    let far = 0, n = 0;
+    call[2].positions.forEach((p, i) => {
+      const t = call[2].texs[i];
+      if (Math.hypot(t.x - p.x, t.y - p.y) > 1e-3) {
+        n++;
+        far = Math.max(far, Math.hypot(p.x - 80, p.y - 80));
+      }
+    });
+    return { far, n };
+  };
+  const w60 = water(60);
+  assert.strictEqual(w60(0)[1], "drawImageRect", "calm water: the picture as it is");
+  const first = w60(1 / 60);
+  assert.strictEqual(first[1], "drawVertices", "a drop bends the picture");
+  assert.strictEqual(first[3], 12, "the light is added (Plus)");
+  assert.ok(first[2].colors && first[2].colors.some((col) => col[3] > 0), "the light shows on the slope");
+  const a = bent(first), b = bent(w60(10 / 60)), d = bent(w60(20 / 60));
+  assert.ok(a.far <= 40 && b.far > a.far && d.far > b.far, `the ring spreads: ${a.far} ${b.far} ${d.far}`);
+  assert.ok(d.n > a.n);
+  assert.strictEqual(w60(60)[1], "drawImageRect", "the water calms down");
+  const w30 = water(30);
+  w30(0);
+  assert.strictEqual(bent(w30(20 / 60)).far, d.far, "the waves move as fast at 30 frames a second");
+  console.log("ok ripple");
 }
