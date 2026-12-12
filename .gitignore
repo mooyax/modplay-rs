@@ -5,6 +5,8 @@ target/
 !app/assets/*.png
 !app/modules/modplay/ios/Artwork/*.png
 !app/modules/modplay/android/src/main/res/**/*.png
+# the support page's icon (store listings link to the page)
+!app/store/site/*.png
 tools/cref/harness
 /libopenmpt/
 # mobile build outputs (made by mobile/build-mobile.ps1)
