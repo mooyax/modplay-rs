@@ -15,7 +15,7 @@ export class PresetError extends Error {
   }
 }
 
-const LIMITS = { layers: 16, vars: 32, shapes: 16, lets: 16, points: 512, grid: 48, copies: 64 };
+const LIMITS = { layers: 16, vars: 32, shapes: 16, lets: 16, points: 512, grid: 48, copies: 64, rippleGrid: 64 };
 
 /** names every expression may use */
 const GLOBAL = ["time", "dt", "energy", "channels", "order", "row", "notes", "lowNote", "w", "h"];
@@ -1187,7 +1187,177 @@ function sparksLayer(r: Reader, o: Json, path: string): Layer {
   };
 }
 
-const LAYER_TYPES = ["clear", "fade", "gradient", "stars", "rings", "beams", "feedback", "perChannel", "ribbon", "points", "sparks", "rain", "waveform", "shape", "tint"];
+/**
+ * Water over a picture: the classic two-buffer ripple. The layer's own layers are drawn every
+ * frame on a surface, the picture under the water. A height map (one value per point of a
+ * grid x rows mesh) carries the waves: each step, every point becomes the sum of its four
+ * neighbours / 2 minus its value two steps ago, then is damped; the two buffers swap. The slope
+ * of the water (the left neighbour minus the right, the upper minus the lower) moves the picture
+ * at that point (the displacement map), so the picture is drawn through the mesh, bent; a slope
+ * facing the light (up and left) also brightens it. Notes, beats or bars drop bumps into the
+ * height map. Calm water costs one plain drawing of the picture.
+ */
+function rippleLayer(r: Reader, o: Json, path: string, size: VisualSize, depth: number): Layer {
+  if (depth > 0) throw new PresetError(path, "a ripple layer cannot be inside another layer");
+  r.keys(o, path, ["type", "grid", "damping", "speed", "refraction", "light", "resolution", "drops", "layers"]);
+  const cols = Math.round(r.num(o.grid, `${path}.grid`, 48, 8, LIMITS.rippleGrid));
+  // square cells: the rows follow the shape of the view
+  const rows = Math.max(4, Math.min(LIMITS.rippleGrid * 3, Math.round((cols * size.h) / size.w)));
+  const damping = r.num(o.damping, `${path}.damping`, 0.97, 0.5, 0.999);
+  const speed = r.num(o.speed, `${path}.speed`, 60, 10, 120);
+  const refraction = r.expr(o.refraction, `${path}.refraction`, [], 12);
+  const light = r.expr(o.light, `${path}.light`, [], 0.35);
+  const res = r.num(o.resolution, `${path}.resolution`, 480, 64, 1024);
+  const DROP = [...NOTE, "i", "vu"];
+  const dropsSrc = o.drops ?? [{}];
+  if (!Array.isArray(dropsSrc) || !dropsSrc.length || dropsSrc.length > 4) throw new PresetError(`${path}.drops`, "expected 1 to 4 drops");
+  const drops = dropsSrc.map((v, k) => {
+    const dp = `${path}.drops[${k}]`;
+    const d = r.obj(v, dp);
+    r.keys(d, dp, ["on", "when", "x", "y", "radius", "strength"]);
+    const on = d.on ?? "note";
+    if (on !== "note" && on !== "beat" && on !== "bar") throw new PresetError(`${dp}.on`, 'expected "note", "beat" or "bar"');
+    return {
+      on,
+      when: d.when === undefined ? null : r.expr(d.when, `${dp}.when`, DROP),
+      x: r.expr(d.x, `${dp}.x`, DROP, on === "note" ? "clamp((pitch - 24) / 60, 0, 1)" : 0.5),
+      y: r.expr(d.y, `${dp}.y`, DROP, on === "note" ? "0.15 + rand()*0.7" : 0.5),
+      radius: r.expr(d.radius, `${dp}.radius`, DROP, 1.5),
+      strength: r.expr(d.strength, `${dp}.strength`, DROP, 1),
+    };
+  });
+  const children = readLayers(r, o.layers, `${path}.layers`, size, depth + 1);
+  const k = Math.min(1, res / Math.max(size.w, size.h));
+  const sw = Math.max(1, Math.round(size.w * k)), sh = Math.max(1, Math.round(size.h * k));
+  const surface = Skia.Surface.Make(sw, sh);
+  const inner: Ctx = { w: sw, h: sh, k };
+  // the height map, on the mesh's points; the border stays 0 (the water's edge)
+  const W = cols + 1, H = rows + 1, N = W * H;
+  let cur = new Float32Array(N), old = new Float32Array(N);
+  const pos: SkPoint[] = [], tex: { x: number; y: number }[] = [], colors: Float32Array[] = [];
+  for (let gy = 0; gy < H; gy++)
+    for (let gx = 0; gx < W; gx++) {
+      pos.push({ x: (gx / cols) * size.w, y: (gy / rows) * size.h });
+      tex.push({ x: (gx / cols) * sw, y: (gy / rows) * sh });
+      colors.push(new Float32Array([1, 1, 1, 0]));
+    }
+  const idx: number[] = [];
+  for (let gy = 0; gy < rows; gy++)
+    for (let gx = 0; gx < cols; gx++) {
+      const a = gy * W + gx, b = a + 1, c = a + W, d = c + 1;
+      idx.push(a, b, c, b, d, c);
+    }
+  const MAX_DROPS = 16, MAX_H = 6;
+  /** a round bump of `radius` cells (a cosine, so it sends no sharp ring) */
+  const drop = (x: number, y: number, radius: number, strength: number) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(strength) || !strength) return;
+    const R = Math.min(8, Math.max(0.5, radius || 0));
+    const cx = x * cols, cy = y * rows;
+    const x0 = Math.max(1, Math.floor(cx - R)), x1 = Math.min(cols - 1, Math.ceil(cx + R));
+    const y0 = Math.max(1, Math.floor(cy - R)), y1 = Math.min(rows - 1, Math.ceil(cy + R));
+    for (let gy = y0; gy <= y1; gy++)
+      for (let gx = x0; gx <= x1; gx++) {
+        const dd = Math.hypot(gx - cx, gy - cy);
+        if (dd >= R) continue;
+        const i = gy * W + gx;
+        cur[i] = Math.min(MAX_H, Math.max(-MAX_H, cur[i] + strength * 0.5 * (1 + Math.cos((Math.PI * dd) / R))));
+      }
+  };
+  /** one step of the waves; returns the largest height left */
+  const wave = () => {
+    let top = 0;
+    for (let gy = 1; gy < rows; gy++)
+      for (let gx = 1; gx < cols; gx++) {
+        const i = gy * W + gx;
+        const v = ((cur[i - 1] + cur[i + 1] + cur[i - W] + cur[i + W]) * 0.5 - old[i]) * damping;
+        old[i] = v;
+        const a = v < 0 ? -v : v;
+        if (a > top) top = a;
+      }
+    const t = cur;
+    cur = old;
+    old = t;
+    return top;
+  };
+  const step = stepper();
+  let acc = 0, calm = true, lastBeat = 0, lastBar = 0;
+  const blit = Skia.Paint();
+  const paint = Skia.Paint();
+  return {
+    draw(c, f, s, ctx) {
+      if (!surface) return;
+      const g = surface.getCanvas();
+      g.drawColor(Skia.Color("#000000"));
+      const ow = s.w, oh = s.h;
+      s.w = sw;
+      s.h = sh;
+      for (const l of children) l.draw(g, f, s, inner);
+      s.w = ow;
+      s.h = oh;
+      surface.flush();
+      const img = surface.makeImageSnapshot();
+      // the drops: notes, and the start of a beat or bar
+      const beatStart = (s.beat ?? 0) > lastBeat, barStart = (s.bar ?? 0) > lastBar;
+      lastBeat = s.beat ?? 0;
+      lastBar = s.bar ?? 0;
+      let made = 0;
+      for (const d of drops) {
+        if (d.on === "note") {
+          for (let n = 0; n < f.notes.length && made < MAX_DROPS; n++) {
+            noteScope(s, f, f.notes[n]);
+            s.i = Math.max(0, f.channels.indexOf(f.notes[n].ch));
+            s.vu = f.vu[f.notes[n].ch] ?? 0;
+            if (d.when && !d.when(s)) continue;
+            drop(d.x(s), d.y(s), d.radius(s), d.strength(s));
+            made++;
+            calm = false;
+          }
+        } else if ((d.on === "beat" ? beatStart : barStart) && made < MAX_DROPS) {
+          s.pitch = 0; s.ins = 0; s.ch = 0; s.i = 0; s.vu = 0;
+          if (d.when && !d.when(s)) continue;
+          drop(d.x(s), d.y(s), d.radius(s), d.strength(s));
+          made++;
+          calm = false;
+        }
+      }
+      // the waves move `speed` steps a second, whatever the frame rate
+      if (!calm) {
+        acc = Math.min(4, acc + step(f) * speed);
+        let top = MAX_H;
+        while (acc >= 1) {
+          top = wave();
+          acc -= 1;
+        }
+        if (top < 0.002) {
+          calm = true;
+          cur.fill(0);
+          old.fill(0);
+        }
+      } else step(f);
+      if (calm) {
+        c.drawImageRect(img, Skia.XYWHRect(0, 0, sw, sh), Skia.XYWHRect(0, 0, ctx.w, ctx.h), blit);
+        return;
+      }
+      // the displacement: the picture at each point comes from where the slope sends it
+      const kx = sw / ctx.w, ky = sh / ctx.h;
+      const rf = refraction(s), lt = Math.min(2, Math.max(0, light(s)));
+      for (let gy = 1; gy < rows; gy++)
+        for (let gx = 1; gx < cols; gx++) {
+          const i = gy * W + gx;
+          const dx = cur[i - 1] - cur[i + 1], dy = cur[i - W] - cur[i + W];
+          tex[i].x = pos[i].x * kx + dx * rf * kx;
+          tex[i].y = pos[i].y * ky + dy * rf * ky;
+          if (lt) colors[i][3] = Math.min(1, Math.max(0, (dx + dy) * lt * 0.5));
+        }
+      paint.setShader(img.makeShaderOptions(TileMode.Mirror, TileMode.Mirror, FilterMode.Linear, MipmapMode.None));
+      // (the light is added to the picture: the colours' white, as strong as the slope)
+      const verts = Skia.MakeVertices(VertexMode.Triangles, pos, tex, lt ? colors : undefined, idx);
+      c.drawVertices(verts, lt ? BlendMode.Plus : BlendMode.SrcOver, paint);
+    },
+  };
+}
+
+const LAYER_TYPES = ["clear", "fade", "gradient", "stars", "rings", "beams", "feedback", "perChannel", "ribbon", "points", "sparks", "rain", "waveform", "shape", "tint", "ripple"];
 
 function readLayers(r: Reader, v: unknown, path: string, size: VisualSize, depth: number): Layer[] {
   if (!Array.isArray(v) || !v.length) throw new PresetError(path, "expected a list of at least one layer");
@@ -1281,6 +1451,7 @@ function readLayer(r: Reader, o: Json, lp: string, size: VisualSize, depth: numb
       case "waveform": return waveformLayer(r, o, lp);
       case "shape": return shapeLayer(r, o, lp);
       case "tint": return tintLayer(r, o, lp, BLENDS.color);
+      case "ripple": return rippleLayer(r, o, lp, size, depth);
       default: throw new PresetError(`${lp}.type`, `expected one of ${LAYER_TYPES.join(", ")}`);
     }
   }
