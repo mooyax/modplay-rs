@@ -1,0 +1,64 @@
+{
+  "featherplayVisual": 1,
+  "id": "bump",
+  "name": {
+    "ja": "バンプ",
+    "en": "Bump"
+  },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "layers": [
+    {
+      "type": "bump",
+      "x": "0.5 + cos(time*0.6)*0.35",
+      "y": "0.5 + sin(time*0.83)*0.3",
+      "depth": "5 + bassAtt*8",
+      "ambient": 0.25,
+      "shine": 0.7,
+      "resolution": 400,
+      "layers": [
+        {
+          "type": "feedback",
+          "zoom": "1.012 + energy*0.02",
+          "rotate": "0.004 + bassAtt*0.006",
+          "keep": 0.9,
+          "fade": 0.03,
+          "blur": 2,
+          "resolution": 400,
+          "layers": [
+            {
+              "type": "waveform",
+              "source": "channels",
+              "shape": "circle",
+              "radius": "0.12 + i/channels*0.22",
+              "amp": "0.05 + vu*0.12",
+              "width": 5,
+              "alpha": "0.4 + vu*0.6",
+              "hue": "time*0.04 + i/channels*0.4"
+            },
+            {
+              "type": "shape",
+              "count": 5,
+              "sides": 6,
+              "x": "0.5 + cos(time*0.4 + i*1.2566)*0.3",
+              "y": "0.5 + sin(time*0.4 + i*1.2566)*0.3",
+              "radius": "0.04 + pow(beat, 2)*0.03",
+              "angle": "time*0.5 + i",
+              "alpha": 0.8,
+              "hue": "time*0.04 + i/n*0.5 + 0.5"
+            }
+          ]
+        },
+        {
+          "type": "gradient",
+          "colors": [
+            "#1a0830",
+            "#4a1450",
+            "#6a2a20"
+          ],
+          "blend": "screen"
+        }
+      ]
+    }
+  ]
+}

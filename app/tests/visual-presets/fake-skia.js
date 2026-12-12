@@ -9,7 +9,7 @@ function Paint() {
   return {
     _st: st,
     setColor(c) { st.color = c; }, setAlphaf(a) { st.alpha = Math.fround(a); }, setShader(s) { st.shader = s; },
-    setStyle(s) { st.style = s; }, setBlendMode(b) { st.blend = b; }, setStrokeWidth(w) { st.width = w; }, setAntiAlias(a) { st.aa = a; }, setImageFilter(f) { if (f || st.filter) st.filter = f; },
+    setStyle(s) { st.style = s; }, setBlendMode(b) { st.blend = b; }, setStrokeWidth(w) { st.width = w; }, setAntiAlias(a) { st.aa = a; }, setStrokeCap(c) { st.cap = c; }, setColorFilter(f) { st.colorFilter = f; }, setImageFilter(f) { if (f || st.filter) st.filter = f; },
   };
 }
 // drawing calls that carried a number that is not finite (NaN, Infinity), counted before the
@@ -43,6 +43,7 @@ function Canvas(log, tag) {
     translate: (x, y) => L("translate", x, y), rotate: (a, x, y) => L("rotate", a, x, y), scale: (x, y) => L("scale", x, y),
   };
 }
+let runtimeEffects = true;
 let surfaceLog = null, surfaceN = 0, atlasCalls = 0;
 // an image prints as its name in the logs
 const image = (name) => ({ toJSON: () => name, makeShaderOptions: (tx, ty, fm, mm) => ({ image: name, tx, ty, fm, mm }) });
@@ -69,6 +70,8 @@ const Skia = {
       };
     },
   },
+  RuntimeEffect: { Make: (src) => (runtimeEffects ? { src, makeShaderWithChildren: (u, ch) => ({ runtime: true, uniforms: [...u], children: ch }) } : null) },
+  ColorFilter: { MakeMatrix: (m) => ({ matrix: [...m] }) },
   ImageFilter: { MakeBlur: (sx, sy) => ({ blur: [sx, sy] }) },
   MakeVertices: (mode, positions, texs, colors, indices) => ({ mode, positions, texs, colors, indices }),
   Path: { Make: () => { const ops = []; return { ops, moveTo: (x, y) => ops.push(["M", x, y]), lineTo: (x, y) => ops.push(["L", x, y]), close: () => ops.push(["Z"]) }; } },
@@ -76,4 +79,4 @@ const Skia = {
   FontMgr: { System: () => ({ matchFamilyStyle: (fam) => ({ fam }) }) },
   Font: (tf, size) => ({ size, getGlyphIDs: () => [tf && tf.fam === "Hiragino Sans" ? 7 : 0] }),
 };
-module.exports = { Skia, BlendMode: { Modulate: 13, SrcOver: 3, Plus: 12, Screen: 14, Overlay: 15, Darken: 16, Lighten: 17, ColorDodge: 18, ColorBurn: 19, HardLight: 20, SoftLight: 21, Difference: 22, Exclusion: 23, Multiply: 24, Hue: 25, Saturation: 26, Color: 27, Luminosity: 28 }, TileMode: { Clamp: 0, Mirror: 2 }, FilterMode: { Nearest: 0, Linear: 1 }, MipmapMode: { None: 0 }, VertexMode: { Triangles: 0 }, PaintStyle: { Fill: 0, Stroke: 1 }, Canvas, setSurfaceLog: (l) => (surfaceLog = l), nonFinite: () => nonFinite, atlasCalls: () => atlasCalls };
+module.exports = { Skia, BlendMode: { Modulate: 13, SrcOver: 3, Plus: 12, Screen: 14, Overlay: 15, Darken: 16, Lighten: 17, ColorDodge: 18, ColorBurn: 19, HardLight: 20, SoftLight: 21, Difference: 22, Exclusion: 23, Multiply: 24, Hue: 25, Saturation: 26, Color: 27, Luminosity: 28 }, TileMode: { Clamp: 0, Mirror: 2 }, FilterMode: { Nearest: 0, Linear: 1 }, MipmapMode: { None: 0 }, VertexMode: { Triangles: 0 }, PaintStyle: { Fill: 0, Stroke: 1 }, StrokeCap: { Butt: 0, Round: 1, Square: 2 }, Canvas, setSurfaceLog: (l) => (surfaceLog = l), setRuntimeEffects: (on) => (runtimeEffects = on), nonFinite: () => nonFinite, atlasCalls: () => atlasCalls };

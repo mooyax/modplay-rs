@@ -41,7 +41,7 @@ The app runs no code from outside: a new kind of layer is added to the app itsel
 }
 ```
 
-The built-in presets are all the effects of the Visual view (copper bars, afterglow, vector bobs, pattern rain, aurora, scope, kaleido, superscope, tracker fire, liquid neon, prism, full course, ripple) ([`copper.json`](../src/visuals/presets/copper.json), [`milk.json`](../src/visuals/presets/milk.json), [`bobs.json`](../src/visuals/presets/bobs.json)). A test checks that they draw **exactly the same** as the code versions they replaced (`copper.ts` and so on) (`app/tests/visual-presets/run.js`).
+The built-in presets are all the effects of the Visual view (copper bars, afterglow, vector bobs, pattern rain, aurora, scope, kaleido, superscope, tracker fire, liquid neon, prism, full course, ripple, starfield, video echo, mosaic, interference, dot plane, bump) ([`copper.json`](../src/visuals/presets/copper.json), [`milk.json`](../src/visuals/presets/milk.json), [`bobs.json`](../src/visuals/presets/bobs.json)). A test checks that they draw **exactly the same** as the code versions they replaced (`copper.ts` and so on) (`app/tests/visual-presets/run.js`).
 
 ## The file
 
@@ -474,6 +474,144 @@ Draws its own `layers` every frame as the picture under the water, and lays wate
 
 At most 16 drops fall in one frame. The built-in "Ripple" visual is made this way: each channel drops at its own height, the bass makes bigger rings, and every bar drops one in the middle.
 
+### `starfield`: stars flying out of the middle (the classic starfield)
+
+Stars in 3-D come towards you from far away, out of a vanishing point, and grow brighter, bigger and longer as they come near; a star that passes you, or leaves the view, starts again far away. Near stars are drawn as short streaks (where the star was a little further away), so fast flight leaves lines of light.
+
+| Field | Contents |
+|---|---|
+| `count` | number of stars (1–1000, default 240) |
+| `speed` | how fast you fly: the depth crossed in a second, 1 = from the far end to you (expression, default `"0.3 + energy*0.8 + pow(beat, 3)*1.6"`: faster with the music, a push at each beat) |
+| `x`, `y` | the vanishing point, 0..1 across / down (expressions, default 0.5) |
+| `turn` | how far the field is turned around the vanishing point, in radians (expression, default 0; `"time*0.1"` turns slowly) |
+| `size` | the width of the nearest stars, in points (expression, default 2.5) |
+| `streak` | how long a streak is, as depth per unit of speed (expression, default 0.08; 0 for dots) |
+| `alpha` | how bright the stars are (expression, default 1) |
+| `color` | one colour for all (default `"#ffffff"`), or |
+| `hue` | instead: a hue for all, 0..1 (expression; `"time*0.05"` goes round the colours) |
+
+`blend` can be added as on any layer: `"additive"` makes overlapping stars glow.
+
+```json
+{ "type": "starfield", "count": 260, "streak": 0.06, "color": "#d6e4ff",
+  "x": "0.5 + sin(time*0.13)*0.12", "y": "0.5 + cos(time*0.11)*0.08", "turn": "time*0.05" }
+```
+
+The built-in "Starfield" visual is made this way, with a second field of coloured stars added over it.
+
+### Picture layers: `echo`, `mosaic`, `interference`, `bump`
+
+These draw their own `layers` on a picture of their own every frame and then draw that picture to the view, changed. Like `ripple`, they must be layers of the preset itself (not inside a `feedback` or another picture layer), and neither another picture layer nor a `ripple` can be inside them; a `feedback` can. `resolution` is the pixels on the long side of their picture (64–1024, default 480); inside, `w` and `h` are its size.
+
+### `echo`: the picture again, zoomed and fainter (MilkDrop's video echo)
+
+Draws the picture, then up to 3 copies of it over it, each zoomed by `zoom` once more, turned by `rotate` once more and drawn with `alpha` once more (the second copy at `alpha`², and so on). The copies can be mirrored, and can show the picture of a few frames before, so they lag behind it.
+
+| Field | Contents |
+|---|---|
+| `copies` | number of copies (1–3, default 1) |
+| `zoom` | how much bigger each copy is (expression, default 1.25; below 1 makes it smaller) |
+| `rotate` | how far each copy is turned, in radians (expression, default 0) |
+| `alpha` | how strong the first copy is (expression, 0..1, default 0.5) |
+| `flip` | `"none"` (default), `"x"` (left-right), `"y"` (up-down), `"xy"` (both), or an expression giving 0–3 in that order (MilkDrop's `echo_orient`) |
+| `delay` | frames each copy lags behind the one before (0–8, default 0; copies × delay at most 8) |
+| `mode` | how the copies are laid over the picture: a blend name (default `"normal"`; `"screen"` and `"additive"` brighten). The layer's own `blend` lays the whole result over what is under it |
+| `resolution` | see above |
+| `layers` | the picture |
+
+```json
+{ "type": "echo", "copies": 2, "zoom": "1.22 + pow(beat, 2)*0.18", "flip": "x", "delay": 3, "mode": "screen",
+  "resolution": 420,
+  "layers": [ { "type": "feedback", "blur": 1, "layers": [ { "type": "waveform", "source": "channels" } ] } ] }
+```
+
+The built-in "Video echo" visual is made this way.
+
+### `mosaic`: the picture in coarse squares (AVS's mosaic)
+
+Draws the picture in square cells of one colour each. The picture is shrunk to one pixel per cell and drawn back large without smoothing, so it costs little. When the cells are smaller than 2 points the picture is drawn as it is.
+
+| Field | Contents |
+|---|---|
+| `size` | the side of a cell in points (expression, up to 64, default `"1 + pow(beat, 3)*16"`: sharp, breaking into squares at each beat) |
+| `resolution` | see above |
+| `layers` | the picture |
+
+```json
+{ "type": "mosaic", "size": "1 + pow(beat, 4)*16 + pow(bar, 10)*22",
+  "layers": [ { "type": "gradient", "colors": ["#1a0636", "#05222e"] },
+              { "type": "waveform", "source": "channels", "width": 4 } ] }
+```
+
+The built-in "Mosaic" visual is made this way: the cells grow at each beat, and grow larger at each bar.
+
+### `interference`: the picture several times round a circle (AVS's interferences)
+
+Draws the picture 2–8 times, each moved the same distance from where it belongs in a different direction, evenly round a circle, and adds the copies together over what is under the layer. With `rgb` (the default) each copy keeps only red, green or blue, in turn: where the copies meet the picture is whole again, and its edges split into colours. The copies are made fainter so that, together, they are as bright as the picture.
+
+| Field | Contents |
+|---|---|
+| `copies` | number of copies (2–8, default 3) |
+| `distance` | how far each copy is moved, in points (expression, default `"4 + pow(beat, 2)*28"`: close together, flying apart at each beat) |
+| `angle` | the direction of the first copy, in radians (expression, default `"time*0.8"`: the copies turn round) |
+| `rgb` | `true` (default) to split the copies into red, green and blue, `false` to add them as they are |
+| `alpha` | how strong the copies are together (expression, 0..1, default 1) |
+| `resolution` | as for the other picture layers |
+| `layers` | the picture (on black: add a `clear` or `gradient` under the layer for a background) |
+
+```json
+{ "type": "interference", "copies": 3, "distance": "3 + pow(beat, 2)*24", "angle": "time*0.7",
+  "layers": [ { "type": "waveform", "source": "mix", "shape": "circle", "radius": 0.3, "color": "#ffffff" } ] }
+```
+
+The built-in "Interference" visual is made this way, with an afterglow inside the picture.
+
+### `dotPlane`: a landscape of dots (AVS's dot plane)
+
+A flat grid of glowing dots seen from above at a slant, turning slowly. Every so often a new row of heights comes in at the front, and the rows before it move back, so the plane shows the last moments of the song as hills. With `"source": "channels"` each channel is a hill across the plane, as high as its level; with `"mix"` the row is the mixed waveform, so the plane ripples up and down. Dots are coloured from `low` to `high` as they rise, and far dots fade.
+
+| Field | Contents |
+|---|---|
+| `cols`, `rows` | the grid (4–64 each, default 32 × 32; cols × rows at most 2304) |
+| `source` | `"channels"` (default) or `"mix"` |
+| `speed` | new rows a second (expression, default 14) |
+| `height` | how high a level of 1 lifts a dot, as a share of the plane's width (expression, default 0.45) |
+| `tilt` | how far the plane is tipped towards you, in radians (expression, default 0.55; 0 looks along it, 1.57 straight down) |
+| `turn` | how far the plane is turned, in radians (expression, default `"time*0.12"`) |
+| `size` | the size of the nearest dots, in points (expression, default 6) |
+| `low`, `high` | the colours of low and high dots (defaults `"#2b6cff"`, `"#ffd23f"`) |
+| `alpha` | how bright the dots are (expression, default 1) |
+
+```json
+{ "type": "dotPlane", "cols": 36, "rows": 36, "speed": "10 + energy*12", "tilt": 0.5, "turn": "time*0.1",
+  "low": "#1f5bff", "high": "#ffcf4a" }
+```
+
+The built-in "Dot plane" visual is made this way, over a night sky, with `"blend": "additive"` so the dots glow where they overlap.
+
+### `bump`: the picture in relief, lit by a moving light (AVS's bump)
+
+Treats the brightness of the picture as heights and lights it from a light that moves over it: each pixel's slope turns it towards the light or away from it, so bright shapes stand out like relief, with a shine where they face the light. The light also brightens the flat parts near it, as a soft spot. A small shader works this out on the picture's own surface every frame. On a device that cannot run the shader the picture is drawn as it is.
+
+| Field | Contents |
+|---|---|
+| `x`, `y` | where the light is, 0..1 across / down (expressions, default `"0.5 + cos(time*0.7)*0.3"`, `"0.5 + sin(time*0.9)*0.3"`: round and round) |
+| `height` | how high the light is above the picture, as a share of its short side (expression, default 0.2; lower makes longer shadows) |
+| `reach` | how far the light reaches, as a share of the picture's long side (expression, default 0.6) |
+| `depth` | how deep the relief is (expression, up to 50, default `"4 + bassAtt*6"`: deeper with the bass) |
+| `ambient` | how bright the picture is where the light does not reach (expression, 0..1, default 0.3) |
+| `shine` | how strong the shine is (expression, default 0.5; 0 for none) |
+| `resolution` | as for the other picture layers |
+| `layers` | the picture. Smooth pictures (soft edges, a `feedback` with `blur`) make the best relief |
+
+```json
+{ "type": "bump", "depth": "5 + bassAtt*8", "ambient": 0.25, "shine": 0.7,
+  "layers": [ { "type": "feedback", "blur": 2, "keep": 0.9,
+                "layers": [ { "type": "waveform", "source": "channels", "shape": "circle", "width": 5 } ] } ] }
+```
+
+The built-in "Bump" visual is made this way, with a dark gradient over the picture so the light shows on the background too.
+
 ## Limits
 
-16 layers, 32 variables, 16 shapes and 512 points in a `points` layer, 16 `let`s, 64 copies in a `shape` layer, 48 columns in a `warp` grid, 64 columns in a `ripple` grid, 1000 characters per expression.
+16 layers, 32 variables, 16 shapes and 512 points in a `points` layer, 16 `let`s, 64 copies in a `shape` layer, 48 columns in a `warp` grid, 64 columns in a `ripple` grid, 1000 stars in a `starfield`, 3 copies in an `echo`, 8 in an `interference`, 64 × 64 dots in a `dotPlane` (2304 in all), 1000 characters per expression.

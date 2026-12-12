@@ -3,7 +3,7 @@
 // the time, the overall level, each channel's level and notes, the song position. The heavy
 // work (feedback, sprites, 3-D points) is done by the layers here, so a preset only
 // describes, and loading one can never run code. See docs/visual-presets.md for the format.
-import { BlendMode, FilterMode, MipmapMode, PaintStyle, Skia, TileMode, VertexMode, type SkCanvas, type SkColor, type SkImage, type SkImageFilter, type SkPoint, type SkRect, type SkRSXform } from "@shopify/react-native-skia";
+import { BlendMode, FilterMode, MipmapMode, PaintStyle, Skia, StrokeCap, TileMode, VertexMode, type SkCanvas, type SkColor, type SkImage, type SkImageFilter, type SkPoint, type SkRect, type SkRSXform } from "@shopify/react-native-skia";
 import { HEX, KANA, pickFont } from "../glyphs";
 import { KINDS } from "../kinds";
 import { insColor, type VisualFrame, type VisualModule, type VisualSize, type VisualState } from "../types";
@@ -15,7 +15,7 @@ export class PresetError extends Error {
   }
 }
 
-const LIMITS = { layers: 16, vars: 32, shapes: 16, lets: 16, points: 512, grid: 48, copies: 64, rippleGrid: 64 };
+const LIMITS = { layers: 16, vars: 32, shapes: 16, lets: 16, points: 512, grid: 48, copies: 64, rippleGrid: 64, planeGrid: 64, planeDots: 2304 };
 
 /** names every expression may use */
 const GLOBAL = ["time", "dt", "energy", "channels", "order", "row", "notes", "lowNote", "w", "h"];
@@ -51,6 +51,8 @@ type Layer = {
 class Reader {
   /** each group's test: does channel ch belong to it in this frame */
   groups = new Map<string, (f: VisualFrame, ch: number) => boolean>();
+  /** reading the layers of a picture layer (echo, mosaic ...): another one cannot be inside */
+  inPicture = false;
   constructor(public names: string[]) {}
   obj(v: unknown, path: string): Json {
     if (!v || typeof v !== "object" || Array.isArray(v)) throw new PresetError(path, "expected an object");
@@ -1198,7 +1200,7 @@ function sparksLayer(r: Reader, o: Json, path: string): Layer {
  * height map. Calm water costs one plain drawing of the picture.
  */
 function rippleLayer(r: Reader, o: Json, path: string, size: VisualSize, depth: number): Layer {
-  if (depth > 0) throw new PresetError(path, "a ripple layer cannot be inside another layer");
+  if (depth > 0 || r.inPicture) throw new PresetError(path, "a ripple layer cannot be inside another layer");
   r.keys(o, path, ["type", "grid", "damping", "speed", "refraction", "light", "resolution", "drops", "layers"]);
   const cols = Math.round(r.num(o.grid, `${path}.grid`, 48, 8, LIMITS.rippleGrid));
   // square cells: the rows follow the shape of the view
@@ -1357,7 +1359,482 @@ function rippleLayer(r: Reader, o: Json, path: string, size: VisualSize, depth: 
   };
 }
 
-const LAYER_TYPES = ["clear", "fade", "gradient", "stars", "rings", "beams", "feedback", "perChannel", "ribbon", "points", "sparks", "rain", "waveform", "shape", "tint", "ripple"];
+/**
+ * Stars flying out of the view towards the viewer (the classic starfield). Each star is a point
+ * in 3-D: x and y -1..1, and its depth z, 1 (far) .. 0 (here). Every frame it comes nearer by
+ * `speed` × the seconds and is drawn where it is seen in perspective, with a tail back to where
+ * it was a moment (`streak` seconds) before. A star that passes the viewer or leaves the view
+ * starts again far away. They are drawn in a few bands of depth (one path each), the nearer
+ * ones wider and brighter.
+ */
+function starfieldLayer(r: Reader, o: Json, path: string): Layer {
+  r.keys(o, path, ["type", "count", "speed", "x", "y", "turn", "size", "streak", "alpha", "color", "hue"]);
+  const count = Math.round(r.num(o.count, `${path}.count`, 240, 1, 1000));
+  const speed = r.expr(o.speed, `${path}.speed`, [], "0.3 + energy*0.8 + pow(beat, 3)*1.6");
+  const ox = r.expr(o.x, `${path}.x`, [], 0.5);
+  const oy = r.expr(o.y, `${path}.y`, [], 0.5);
+  const turn = r.expr(o.turn, `${path}.turn`, [], 0);
+  const size = r.expr(o.size, `${path}.size`, [], 2.5);
+  const streak = r.expr(o.streak, `${path}.streak`, [], 0.08);
+  const alpha = r.expr(o.alpha, `${path}.alpha`, [], 1);
+  const color = r.color(o.color, `${path}.color`, "#ffffff");
+  if (color === "instrument") throw new PresetError(`${path}.color`, 'expected a colour like "#ffffff"');
+  if (o.color !== undefined && o.hue !== undefined) throw new PresetError(`${path}.hue`, 'either "color" or "hue", not both');
+  const hueFn = o.hue === undefined ? null : r.expr(o.hue, `${path}.hue`, []);
+  const NEAR = 0.03, BANDS = 6;
+  // x, y, z of each star
+  const st = new Float32Array(count * 3);
+  const spawn = (i: number, far: boolean) => {
+    st[i * 3] = Math.random() * 2 - 1;
+    st[i * 3 + 1] = Math.random() * 2 - 1;
+    st[i * 3 + 2] = far ? 1 - Math.random() * 0.1 : NEAR + Math.random() * (1 - NEAR);
+  };
+  for (let i = 0; i < count; i++) spawn(i, false);
+  const step = stepper();
+  const paints = Array.from({ length: BANDS }, () => {
+    const p = Skia.Paint();
+    p.setStyle(PaintStyle.Stroke);
+    p.setStrokeCap(StrokeCap.Round);
+    p.setAntiAlias(true);
+    return p;
+  });
+  return {
+    draw(c, f, s, ctx) {
+      const dt = step(f);
+      const v = Math.min(20, Math.max(0, speed(s) || 0));
+      const tail = Math.max(0, streak(s) || 0) * v;
+      // (a star far away, at z = 1, is at most this far from the centre: they come out of the middle)
+      const F = Math.max(ctx.w, ctx.h) * 0.16, lim = Math.hypot(ctx.w, ctx.h);
+      const cx = ox(s) * ctx.w, cy = oy(s) * ctx.h;
+      const a = turn(s) || 0, ca = Math.cos(a), sa = Math.sin(a);
+      const paths = Array.from({ length: BANDS }, () => null as ReturnType<typeof Skia.Path.Make> | null);
+      for (let i = 0; i < count; i++) {
+        const z = st[i * 3 + 2] - v * dt;
+        if (z <= NEAR) {
+          spawn(i, true);
+          continue;
+        }
+        st[i * 3 + 2] = z;
+        const x = st[i * 3], y = st[i * 3 + 1];
+        const px = (x / z) * F, py = (y / z) * F;
+        if (px * px + py * py > lim * lim) {
+          spawn(i, true);
+          continue;
+        }
+        const z2 = Math.min(1.2, z + tail), qx = (x / z2) * F, qy = (y / z2) * F;
+        const b = Math.min(BANDS - 1, Math.floor(((1 - z) / (1 - NEAR)) * BANDS));
+        const p = paths[b] ?? (paths[b] = Skia.Path.Make());
+        p.moveTo(cx + qx * ca - qy * sa, cy + qx * sa + qy * ca);
+        p.lineTo(cx + px * ca - py * sa, cy + px * sa + py * ca);
+      }
+      const A = Math.min(1, Math.max(0, alpha(s)));
+      if (A <= 0) return;
+      const col = Skia.Color(hueFn ? hueHex(fract(hueFn(s)), 0.8, 0.75) : color);
+      const sz = Math.max(0, size(s) || 0) * ctx.k;
+      paths.forEach((p, b) => {
+        if (!p) return;
+        const t = (b + 0.5) / BANDS;
+        const pt = paints[b];
+        pt.setColor(col);
+        pt.setAlphaf(A * (0.15 + 0.85 * t));
+        pt.setStrokeWidth(Math.max(0.5 * ctx.k, sz * (0.2 + 0.8 * t)));
+        c.drawPath(p, pt);
+      });
+    },
+  };
+}
+
+const fract = (v: number) => (Number.isFinite(v) ? v - Math.floor(v) : 0);
+
+/**
+ * The picture of a picture layer (echo, mosaic ...): its own layers, drawn every frame on a
+ * surface of its own, which the layer then works on as a whole. It must be a layer of the
+ * preset itself; a feedback or rain can be inside, another picture layer or a ripple cannot.
+ */
+function pictureOf(r: Reader, o: Json, path: string, size: VisualSize, depth: number, kind: string) {
+  if (depth > 0 || r.inPicture) throw new PresetError(path, `${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind} layer cannot be inside another layer`);
+  const res = r.num(o.resolution, `${path}.resolution`, 480, 64, 1024);
+  r.inPicture = true;
+  let children: Layer[];
+  try {
+    children = readLayers(r, o.layers, `${path}.layers`, size, depth);
+  } finally {
+    r.inPicture = false;
+  }
+  const k = Math.min(1, res / Math.max(size.w, size.h));
+  const sw = Math.max(1, Math.round(size.w * k)), sh = Math.max(1, Math.round(size.h * k));
+  const surface = Skia.Surface.Make(sw, sh);
+  const inner: Ctx = { w: sw, h: sh, k };
+  return {
+    sw,
+    sh,
+    /** draws the layers; null if the surface could not be made */
+    draw(f: VisualFrame, s: Scope): SkImage | null {
+      if (!surface) return null;
+      const g = surface.getCanvas();
+      g.drawColor(Skia.Color("#000000"));
+      const ow = s.w, oh = s.h;
+      s.w = sw;
+      s.h = sh;
+      for (const l of children) l.draw(g, f, s, inner);
+      s.w = ow;
+      s.h = oh;
+      surface.flush();
+      return surface.makeImageSnapshot();
+    },
+  };
+}
+
+/**
+ * MilkDrop's video echo: the picture, then copies of it on top, each zoomed, turned and flipped
+ * more than the last and fainter. With `delay` a copy is the picture of some frames before, so
+ * the copies lag behind like an afterimage.
+ */
+function echoLayer(r: Reader, o: Json, path: string, size: VisualSize, depth: number): Layer {
+  r.keys(o, path, ["type", "copies", "zoom", "rotate", "alpha", "flip", "delay", "mode", "resolution", "layers"]);
+  const copies = Math.round(r.num(o.copies, `${path}.copies`, 1, 1, 3));
+  const delay = Math.round(r.num(o.delay, `${path}.delay`, 0, 0, 8));
+  if (copies * delay > 8) throw new PresetError(`${path}.delay`, "copies × delay can be at most 8 frames");
+  const zoom = r.expr(o.zoom, `${path}.zoom`, [], 1.25);
+  const rotate = r.expr(o.rotate, `${path}.rotate`, [], 0);
+  const alpha = r.expr(o.alpha, `${path}.alpha`, [], 0.5);
+  // the flip: a name, or an expression (MilkDrop's echo_orient: 0 none, 1 left-right, 2 up-down, 3 both)
+  const FLIPS: Record<string, number> = { none: 0, x: 1, y: 2, xy: 3 };
+  const flip = typeof o.flip === "string" && o.flip in FLIPS ? (() => FLIPS[o.flip as string]) : r.expr(o.flip, `${path}.flip`, [], 0);
+  const mode = o.mode ?? "normal";
+  if (typeof mode !== "string" || !(mode in BLENDS)) throw new PresetError(`${path}.mode`, `expected one of ${Object.keys(BLENDS).join(", ")}`);
+  const pic = pictureOf(r, o, path, size, depth, "echo");
+  const plain = Skia.Paint();
+  const copy = Skia.Paint();
+  copy.setBlendMode(BLENDS[mode]);
+  const hist: SkImage[] = [];
+  return {
+    draw(c, f, s, ctx) {
+      const img = pic.draw(f, s);
+      if (!img) return;
+      hist.unshift(img);
+      if (hist.length > copies * delay + 1) hist.length = copies * delay + 1;
+      const src = Skia.XYWHRect(0, 0, pic.sw, pic.sh), view = Skia.XYWHRect(0, 0, ctx.w, ctx.h);
+      c.drawImageRect(img, src, view, plain);
+      const a = Math.min(1, Math.max(0, alpha(s)));
+      if (!(a > 0)) return;
+      const z = zoom(s) || 1, rot = rotate(s) || 0, fl = mod4(flip(s));
+      const fx = fl & 1 ? -1 : 1, fy = fl & 2 ? -1 : 1;
+      for (let j = 1; j <= copies; j++) {
+        const zz = Math.pow(z, j);
+        copy.setAlphaf(Math.pow(a, j));
+        c.save();
+        c.translate(ctx.w / 2, ctx.h / 2);
+        if (rot) c.rotate(((rot * j) * 180) / Math.PI, 0, 0);
+        c.scale(zz * fx, zz * fy);
+        c.translate(-ctx.w / 2, -ctx.h / 2);
+        c.drawImageRect(hist[Math.min(hist.length - 1, j * delay)], src, view, copy);
+        c.restore();
+      }
+    },
+  };
+}
+
+const mod4 = (v: number) => (Number.isFinite(v) ? ((Math.floor(v) % 4) + 4) % 4 : 0);
+
+/**
+ * The picture in coarse square cells (AVS's mosaic): `size` is a cell's side in points of the
+ * view; below 2 the picture is drawn as it is. The picture is shrunk to one pixel per cell,
+ * then drawn back large without smoothing.
+ */
+function mosaicLayer(r: Reader, o: Json, path: string, size: VisualSize, depth: number): Layer {
+  r.keys(o, path, ["type", "size", "resolution", "layers"]);
+  const cell = r.expr(o.size, `${path}.size`, [], "1 + pow(beat, 3)*16");
+  const pic = pictureOf(r, o, path, size, depth, "mosaic");
+  const plain = Skia.Paint();
+  const down = Skia.Paint();
+  const up = Skia.Paint();
+  // the small surfaces, one per number of cells met (the cell size changes with the music)
+  const smalls = new Map<string, ReturnType<typeof Skia.Surface.Make>>();
+  return {
+    draw(c, f, s, ctx) {
+      const img = pic.draw(f, s);
+      if (!img) return;
+      const src = Skia.XYWHRect(0, 0, pic.sw, pic.sh);
+      const q = Math.round(Math.min(64, cell(s) || 0));
+      if (q < 2) {
+        c.drawImageRect(img, src, Skia.XYWHRect(0, 0, ctx.w, ctx.h), plain);
+        return;
+      }
+      const mw = Math.max(1, Math.round(ctx.w / q)), mh = Math.max(1, Math.round(ctx.h / q));
+      const key = `${mw}x${mh}`;
+      let sm = smalls.get(key);
+      if (!sm) {
+        if (smalls.size >= 24) smalls.clear();
+        sm = Skia.Surface.Make(mw, mh);
+        smalls.set(key, sm);
+      }
+      if (!sm) {
+        c.drawImageRect(img, src, Skia.XYWHRect(0, 0, ctx.w, ctx.h), plain);
+        return;
+      }
+      // (shrunk through a smoothing shader, so a cell is about the colour of its part)
+      const g = sm.getCanvas();
+      down.setShader(img.makeShaderOptions(TileMode.Clamp, TileMode.Clamp, FilterMode.Linear, MipmapMode.None));
+      g.save();
+      g.scale(mw / pic.sw, mh / pic.sh);
+      g.drawRect(src, down);
+      g.restore();
+      sm.flush();
+      up.setShader(sm.makeImageSnapshot().makeShaderOptions(TileMode.Clamp, TileMode.Clamp, FilterMode.Nearest, MipmapMode.None));
+      c.save();
+      c.scale(ctx.w / mw, ctx.h / mh);
+      c.drawRect(Skia.XYWHRect(0, 0, mw, mh), up);
+      c.restore();
+    },
+  };
+}
+
+/**
+ * AVS's interferences: the picture drawn several times round a circle and added together. With
+ * `rgb` each copy keeps only one of red, green and blue, so where the copies meet the picture is
+ * whole again and its edges split into colours. The copies are added over what is under the layer.
+ */
+function interferenceLayer(r: Reader, o: Json, path: string, size: VisualSize, depth: number): Layer {
+  r.keys(o, path, ["type", "copies", "distance", "angle", "rgb", "alpha", "resolution", "layers"]);
+  const copies = Math.round(r.num(o.copies, `${path}.copies`, 3, 2, 8));
+  const distance = r.expr(o.distance, `${path}.distance`, [], "4 + pow(beat, 2)*28");
+  const angle = r.expr(o.angle, `${path}.angle`, [], "time*0.8");
+  const alpha = r.expr(o.alpha, `${path}.alpha`, [], 1);
+  if (o.rgb !== undefined && typeof o.rgb !== "boolean") throw new PresetError(`${path}.rgb`, "expected true or false");
+  const rgb = o.rgb !== false;
+  const pic = pictureOf(r, o, path, size, depth, "interference");
+  // one red, green or blue matrix per copy, and how many copies share its colour
+  const ONLY = [0, 6, 12].map((d) => Array.from({ length: 20 }, (_, i) => (i === d || i === 18 ? 1 : 0)));
+  const share = [0, 0, 0];
+  for (let i = 0; i < copies; i++) share[i % 3]++;
+  const paints = Array.from({ length: copies }, (_, i) => {
+    const p = Skia.Paint();
+    p.setBlendMode(BlendMode.Plus);
+    if (rgb) p.setColorFilter(Skia.ColorFilter.MakeMatrix(ONLY[i % 3]));
+    return p;
+  });
+  return {
+    draw(c, f, s, ctx) {
+      const img = pic.draw(f, s);
+      if (!img) return;
+      const a = Math.min(1, Math.max(0, alpha(s)));
+      if (!(a > 0)) return;
+      const d = (distance(s) || 0) * ctx.k, a0 = angle(s) || 0;
+      const src = Skia.XYWHRect(0, 0, pic.sw, pic.sh);
+      for (let i = 0; i < copies; i++) {
+        const t = a0 + (i * 2 * Math.PI) / copies;
+        paints[i].setAlphaf(a / (rgb ? share[i % 3] : copies));
+        c.drawImageRect(img, src, Skia.XYWHRect(Math.cos(t) * d, Math.sin(t) * d, ctx.w, ctx.h), paints[i]);
+      }
+    },
+  };
+}
+
+/**
+ * AVS's dot plane: a flat grid of glowing dots seen from above at a slant, lifted by the music.
+ * A new row of heights comes in at the front and the rows before it move back, so the plane
+ * shows the last moments of the song as a landscape. Heights are the channels' levels (a bump
+ * for each channel, across) or the mixed waveform.
+ */
+function dotPlaneLayer(r: Reader, o: Json, path: string): Layer {
+  r.keys(o, path, ["type", "cols", "rows", "source", "speed", "height", "tilt", "turn", "size", "low", "high", "alpha"]);
+  const cols = Math.round(r.num(o.cols, `${path}.cols`, 32, 4, LIMITS.planeGrid));
+  const rows = Math.round(r.num(o.rows, `${path}.rows`, 32, 4, LIMITS.planeGrid));
+  if (cols * rows > LIMITS.planeDots) throw new PresetError(`${path}.rows`, `cols × rows can be at most ${LIMITS.planeDots}`);
+  const source = o.source ?? "channels";
+  if (source !== "channels" && source !== "mix") throw new PresetError(`${path}.source`, 'expected "channels" or "mix"');
+  const speed = r.expr(o.speed, `${path}.speed`, [], 14);
+  const height = r.expr(o.height, `${path}.height`, [], 0.45);
+  const tilt = r.expr(o.tilt, `${path}.tilt`, [], 0.55);
+  const turn = r.expr(o.turn, `${path}.turn`, [], "time*0.12");
+  const size = r.expr(o.size, `${path}.size`, [], 6);
+  const alpha = r.expr(o.alpha, `${path}.alpha`, [], 1);
+  const low = r.color(o.low, `${path}.low`, "#2b6cff");
+  const high = r.color(o.high, `${path}.high`, "#ffd23f");
+  if (low === "instrument" || high === "instrument") throw new PresetError(`${path}.${low === "instrument" ? "low" : "high"}`, 'expected a colour like "#ffffff"');
+  // 8 dots from low to high (as heights grow), drawn once into one picture
+  const LEVELS = 8;
+  const rgbOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const lo = rgbOf(low), hi = rgbOf(high);
+  const atlas = Skia.Surface.Make(64 * LEVELS, 64);
+  let atlasImg: SkImage | null = null;
+  if (atlas) {
+    for (let l = 0; l < LEVELS; l++) {
+      const t = l / (LEVELS - 1);
+      const col = "#" + lo.map((v, i) => Math.round(v + (hi[i] - v) * t).toString(16).padStart(2, "0")).join("");
+      const p = Skia.Paint();
+      p.setShader(Skia.Shader.MakeRadialGradient({ x: l * 64 + 32, y: 32 }, 32, [Skia.Color("#ffffff"), Skia.Color(col), Skia.Color("rgba(0,0,0,0)")], [0, 0.25, 1], TileMode.Clamp));
+      atlas.getCanvas().drawRect(Skia.XYWHRect(l * 64, 0, 64, 64), p);
+    }
+    atlas.flush();
+    atlasImg = atlas.makeImageSnapshot();
+  }
+  // the heights, newest row first (a ring of rows); with "channels" 0..1, with "mix" -1..1
+  const hts = new Float32Array(cols * rows);
+  let head = 0, acc = 0;
+  const fresh = new Float32Array(cols);
+  const newRow = (f: VisualFrame) => {
+    const chs = f.channels.length ? f.channels : [0];
+    fresh.fill(0);
+    if (source === "channels") {
+      const n = chs.length;
+      for (let j = 0; j < n; j++) {
+        const v = Math.min(1, Math.max(0, f.vu[chs[j]] ?? 0));
+        if (!(v > 0)) continue;
+        const at = (j + 0.5) / n;
+        for (let x = 0; x < cols; x++) {
+          const u = ((x + 0.5) / cols - at) * n * 1.4;
+          fresh[x] = Math.max(fresh[x], v * Math.exp(-u * u));
+        }
+      }
+    } else {
+      const g = 1 / Math.sqrt(chs.length);
+      for (const ch of chs) {
+        const sc = f.scopes[ch];
+        if (!sc || sc.length < 2) continue;
+        for (let x = 0; x < cols; x++) fresh[x] += (sc[Math.round((x / (cols - 1)) * (sc.length - 1))] ?? 0) * g;
+      }
+      for (let x = 0; x < cols; x++) fresh[x] = Math.max(-1, Math.min(1, fresh[x]));
+    }
+    head = (head + rows - 1) % rows;
+    hts.set(fresh, head * cols);
+  };
+  const step = stepper();
+  const dot = Skia.Paint();
+  const N = cols * rows;
+  const px = new Float32Array(N), py = new Float32Array(N), pd = new Float32Array(N), lv = new Uint8Array(N);
+  const order = Array.from({ length: N }, (_, i) => i);
+  const srcs: SkRect[] = [], xforms: SkRSXform[] = [], tints: SkColor[] = [];
+  const D = 2.6;
+  return {
+    draw(c, f, s, ctx) {
+      const dt = step(f);
+      acc += Math.min(60, Math.max(0, speed(s) || 0)) * dt;
+      if (acc >= 1) {
+        // (a long pause brings in at most one screenful of rows)
+        for (let k = Math.min(rows, Math.floor(acc)); k > 0; k--) newRow(f);
+        acc -= Math.floor(acc);
+      }
+      const H = height(s) || 0, t = tilt(s) || 0, a = turn(s) || 0;
+      const ct = Math.cos(t), st = Math.sin(t), ca = Math.cos(a), sa = Math.sin(a);
+      const F = Math.min(ctx.w, ctx.h) * 0.9, cx = ctx.w / 2, cy = ctx.h / 2;
+      const A = Math.min(1, Math.max(0, alpha(s)));
+      const sz0 = Math.max(0, size(s) || 0) * ctx.k;
+      if (!atlasImg || !(A > 0) || !(sz0 > 0)) return;
+      for (let row = 0; row < rows; row++) {
+        // the newest row at the front (Z = -1), older rows further back
+        const Z = rows < 2 ? 0 : -1 + (2 * row) / (rows - 1);
+        const base = ((head + row) % rows) * cols;
+        for (let x = 0; x < cols; x++) {
+          const X = -1 + (2 * x) / (cols - 1), i = row * cols + x;
+          const v = hts[base + x], h = v * H;
+          // turn round the middle, then tip towards the viewer
+          const X2 = X * ca - Z * sa, Z2 = X * sa + Z * ca;
+          const up = h * ct + Z2 * st, dep = Z2 * ct - h * st + D;
+          px[i] = cx + (X2 * F) / dep;
+          py[i] = cy - (up * F) / dep;
+          pd[i] = dep;
+          lv[i] = Math.min(LEVELS - 1, Math.max(0, Math.round(Math.abs(v) * (LEVELS - 1))));
+        }
+      }
+      order.sort((p, q) => pd[q] - pd[p]);
+      srcs.length = xforms.length = tints.length = 0;
+      for (const i of order) {
+        if (!(pd[i] > 0.2)) continue;
+        const k = D / pd[i], sz = sz0 * k;
+        // fog: the far dots fade
+        const fog = Math.min(1, Math.max(0.15, 1.2 - (pd[i] - (D - 1.4)) / 2.8));
+        srcs.push(Skia.XYWHRect(lv[i] * 64, 0, 64, 64));
+        xforms.push(Skia.RSXform(sz / 64, 0, px[i] - sz / 2, py[i] - sz / 2));
+        tints.push(Skia.Color(Float32Array.of(1, 1, 1, A * fog)));
+      }
+      if (srcs.length) c.drawAtlas(atlasImg, srcs, xforms, dot, BlendMode.Modulate, tints);
+    },
+  };
+}
+
+/** AVS's bump: the picture's brightness as heights, lit from one side by a moving light */
+const BUMP_SKSL = `
+uniform shader image;
+uniform float2 light;
+uniform float lightZ;
+uniform float depth;
+uniform float ambient;
+uniform float shine;
+uniform float reach;
+
+float lum(float2 p) {
+  float4 c = image.eval(p);
+  return dot(c.rgb, float3(0.299, 0.587, 0.114));
+}
+
+half4 main(float2 p) {
+  float dx = lum(p - float2(1, 0)) - lum(p + float2(1, 0));
+  float dy = lum(p - float2(0, 1)) - lum(p + float2(0, 1));
+  float3 n = normalize(float3(dx * depth, dy * depth, 1));
+  float3 L = float3(light - p, lightZ);
+  float d = length(L);
+  L = L / d;
+  float att = 1 / (1 + (d * d) / (reach * reach));
+  float diff = max(dot(n, L), 0) * att;
+  float3 H = normalize(L + float3(0, 0, 1));
+  float spec = pow(max(dot(n, H), 0), 24) * shine * att;
+  float4 c = image.eval(p);
+  return half4(c.rgb * (ambient + diff * (1 - ambient)) + spec, 1);
+}`;
+
+/**
+ * AVS's bump: the picture embossed and lit by a light that moves over it. Each pixel's slope
+ * (the brightness of its neighbours) tilts it towards or away from the light, so bright shapes
+ * stand out like relief. Worked out by a small shader on the picture's own surface. If the shader
+ * cannot be made on the device, the picture is drawn as it is.
+ */
+function bumpLayer(r: Reader, o: Json, path: string, size: VisualSize, depth: number): Layer {
+  r.keys(o, path, ["type", "x", "y", "height", "reach", "depth", "ambient", "shine", "resolution", "layers"]);
+  const lx = r.expr(o.x, `${path}.x`, [], "0.5 + cos(time*0.7)*0.3");
+  const ly = r.expr(o.y, `${path}.y`, [], "0.5 + sin(time*0.9)*0.3");
+  const lz = r.expr(o.height, `${path}.height`, [], 0.2);
+  const reach = r.expr(o.reach, `${path}.reach`, [], 0.6);
+  const dep = r.expr(o.depth, `${path}.depth`, [], "4 + bassAtt*6");
+  const ambient = r.expr(o.ambient, `${path}.ambient`, [], 0.3);
+  const shine = r.expr(o.shine, `${path}.shine`, [], 0.5);
+  const pic = pictureOf(r, o, path, size, depth, "bump");
+  // (compiled when the preset is loaded; null where the device cannot)
+  const effect = Skia.RuntimeEffect.Make(BUMP_SKSL);
+  const lit = effect ? Skia.Surface.Make(pic.sw, pic.sh) : null;
+  const plain = Skia.Paint();
+  const shade = Skia.Paint();
+  const clamp01 = (v: number) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0));
+  return {
+    draw(c, f, s, ctx) {
+      const img = pic.draw(f, s);
+      if (!img) return;
+      const src = Skia.XYWHRect(0, 0, pic.sw, pic.sh), view = Skia.XYWHRect(0, 0, ctx.w, ctx.h);
+      if (!effect || !lit) {
+        c.drawImageRect(img, src, view, plain);
+        return;
+      }
+      const long = Math.max(pic.sw, pic.sh), short = Math.min(pic.sw, pic.sh);
+      const fin = (v: number, d: number) => (Number.isFinite(v) ? v : d);
+      const uniforms = [
+        fin(lx(s), 0.5) * pic.sw, fin(ly(s), 0.5) * pic.sh,
+        Math.max(1, fin(lz(s), 0.2) * short),
+        Math.min(50, Math.max(0, fin(dep(s), 4))),
+        clamp01(ambient(s)),
+        Math.max(0, fin(shine(s), 0.5)),
+        Math.max(1, fin(reach(s), 0.6) * long),
+      ];
+      shade.setShader(effect.makeShaderWithChildren(uniforms, [img.makeShaderOptions(TileMode.Clamp, TileMode.Clamp, FilterMode.Nearest, MipmapMode.None)]));
+      const g = lit.getCanvas();
+      g.drawRect(src, shade);
+      lit.flush();
+      c.drawImageRect(lit.makeImageSnapshot(), src, view, plain);
+    },
+  };
+}
+
+const LAYER_TYPES = ["clear", "fade", "gradient", "stars", "rings", "beams", "feedback", "perChannel", "ribbon", "points", "sparks", "rain", "waveform", "shape", "tint", "ripple", "starfield", "echo", "mosaic", "interference", "dotPlane", "bump"];
 
 function readLayers(r: Reader, v: unknown, path: string, size: VisualSize, depth: number): Layer[] {
   if (!Array.isArray(v) || !v.length) throw new PresetError(path, "expected a list of at least one layer");
@@ -1452,6 +1929,12 @@ function readLayer(r: Reader, o: Json, lp: string, size: VisualSize, depth: numb
       case "shape": return shapeLayer(r, o, lp);
       case "tint": return tintLayer(r, o, lp, BLENDS.color);
       case "ripple": return rippleLayer(r, o, lp, size, depth);
+      case "starfield": return starfieldLayer(r, o, lp);
+      case "echo": return echoLayer(r, o, lp, size, depth);
+      case "mosaic": return mosaicLayer(r, o, lp, size, depth);
+      case "interference": return interferenceLayer(r, o, lp, size, depth);
+      case "dotPlane": return dotPlaneLayer(r, o, lp);
+      case "bump": return bumpLayer(r, o, lp, size, depth);
       default: throw new PresetError(`${lp}.type`, `expected one of ${LAYER_TYPES.join(", ")}`);
     }
   }

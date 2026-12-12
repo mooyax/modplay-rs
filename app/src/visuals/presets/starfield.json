@@ -1,0 +1,55 @@
+{
+  "featherplayVisual": 1,
+  "id": "starfield",
+  "name": {
+    "ja": "スターフィールド",
+    "en": "Starfield"
+  },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "layers": [
+    {
+      "type": "gradient",
+      "colors": [
+        "#000006",
+        "#03031a",
+        "#000006"
+      ]
+    },
+    {
+      "type": "starfield",
+      "count": 260,
+      "speed": "0.25 + energy*0.9 + pow(beat, 3)*1.8",
+      "x": "0.5 + sin(time*0.23)*0.06",
+      "y": "0.5 + cos(time*0.19)*0.05",
+      "turn": "sin(time*0.11)*0.4",
+      "size": 3,
+      "streak": 0.06,
+      "color": "#d6e4ff"
+    },
+    {
+      "type": "starfield",
+      "count": 70,
+      "speed": "0.4 + energy*1.2 + pow(beat, 3)*2.4",
+      "x": "0.5 + sin(time*0.23)*0.06",
+      "y": "0.5 + cos(time*0.19)*0.05",
+      "turn": "sin(time*0.11)*0.4",
+      "size": 4,
+      "streak": 0.1,
+      "hue": "time*0.04 + bar*0.3",
+      "blend": "additive"
+    },
+    {
+      "type": "waveform",
+      "shape": "circle",
+      "x": "0.5 + sin(time*0.23)*0.06",
+      "y": "0.5 + cos(time*0.19)*0.05",
+      "radius": "0.05 + bassAtt*0.04 + pow(beat, 4)*0.03",
+      "amp": 0.6,
+      "width": 2,
+      "hue": "time*0.04 + 0.5",
+      "alpha": "0.35 + energy*0.5",
+      "blend": "additive"
+    }
+  ]
+}

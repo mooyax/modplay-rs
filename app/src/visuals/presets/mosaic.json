@@ -1,0 +1,62 @@
+{
+  "featherplayVisual": 1,
+  "id": "mosaic",
+  "name": {
+    "ja": "モザイク",
+    "en": "Mosaic"
+  },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "layers": [
+    {
+      "type": "mosaic",
+      "size": "1 + pow(beat, 4)*16 + pow(bar, 10)*22",
+      "resolution": 420,
+      "layers": [
+        {
+          "type": "gradient",
+          "colors": [
+            "#14002a",
+            "#3a0d5c",
+            "#0b2d5c",
+            "#02121f"
+          ]
+        },
+        {
+          "type": "shape",
+          "count": 7,
+          "sides": "3 + mod(i, 4)",
+          "x": "0.5 + cos(time*0.4 + i/n*2*pi) * (0.22 + 0.06*sin(time + i)) * min(w, h) / w",
+          "y": "0.5 + sin(time*0.4 + i/n*2*pi) * (0.22 + 0.06*sin(time + i)) * min(w, h) / h",
+          "radius": "0.07 + bassAtt*0.04",
+          "angle": "time*(0.6 + i*0.15)",
+          "hue": "time*0.05 + i/n",
+          "edge": "#100020",
+          "alpha": 0.9,
+          "border": "#ffffff",
+          "borderAlpha": 0.6,
+          "width": 2
+        },
+        {
+          "type": "waveform",
+          "source": "channels",
+          "amp": "0.04 + vu*0.08",
+          "width": 4,
+          "hue": "0.1 + i/channels*0.6 + time*0.03",
+          "alpha": "0.45 + vu*0.55",
+          "flash": {
+            "decay": 0.9
+          }
+        },
+        {
+          "type": "shape",
+          "sides": 32,
+          "radius": "0.08 + pow(beat, 2)*0.06",
+          "color": "#ffffff",
+          "edge": "#ff3cac",
+          "alpha": "0.6 + pow(beat, 2)*0.4"
+        }
+      ]
+    }
+  ]
+}

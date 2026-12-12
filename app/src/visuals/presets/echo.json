@@ -1,0 +1,64 @@
+{
+  "featherplayVisual": 1,
+  "id": "echo",
+  "name": {
+    "ja": "ビデオエコー",
+    "en": "Video echo"
+  },
+  "author": "Featherplay",
+  "license": "CC0-1.0",
+  "layers": [
+    {
+      "type": "echo",
+      "copies": 2,
+      "zoom": "1.22 + pow(beat, 2)*0.18",
+      "rotate": "sin(time*0.2)*0.15",
+      "alpha": "0.55 + bassAtt*0.15",
+      "flip": "x",
+      "delay": 3,
+      "mode": "screen",
+      "resolution": 420,
+      "layers": [
+        {
+          "type": "feedback",
+          "zoom": "1.015 + energy*0.02",
+          "rotate": 0.006,
+          "keep": 0.9,
+          "fade": 0.04,
+          "blur": 1,
+          "resolution": 320,
+          "layers": [
+            {
+              "type": "waveform",
+              "source": "channels",
+              "shape": "line",
+              "x": "0.34 + sin(time*0.7 + i)*0.08",
+              "angle": "1.2 + sin(time*0.3 + i*0.7)*0.4",
+              "length": 0.55,
+              "amp": "0.05 + vu*0.08",
+              "width": 2.5,
+              "hue": "time*0.05 + i/channels*0.5",
+              "alpha": "0.5 + vu*0.5",
+              "flash": {
+                "decay": 0.9
+              }
+            },
+            {
+              "type": "shape",
+              "count": 3,
+              "sides": 5,
+              "inner": 0.45,
+              "x": "0.3 + cos(time*0.6 + i*2.1)*0.12",
+              "y": "0.5 + sin(time*0.8 + i*2.1)*0.25",
+              "radius": "0.03 + bassAtt*0.03",
+              "angle": "time*(1 + i*0.3)",
+              "hue": "time*0.05 + i/n*0.3 + 0.5",
+              "edge": "#000000",
+              "alpha": 0.8
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
