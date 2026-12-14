@@ -1,0 +1,4 @@
+node_modules/
+.wrangler/
+# local secrets for `wrangler dev` (MODARCHIVE_KEY etc.); never commit
+.dev.vars

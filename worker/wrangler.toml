@@ -1,0 +1,28 @@
+# Cloudflare Worker that builds the Mod Archive track pool for Featherplay's random play.
+# Setup and deploy steps: README.ja.md / README.md in this folder.
+name = "featherplay-pool"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# Hourly. Each run makes CALLS_PER_RUN counted API calls (4 x 24 = 96 a day).
+[triggers]
+crons = ["0 * * * *"]
+
+# Create the namespace with `npx wrangler kv namespace create POOL` and put the id it
+# prints here (the id is not a secret).
+[[kv_namespaces]]
+binding = "POOL"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# Numbers can be changed here without touching the code. See src/config.ts for why
+# each default was chosen. The API key is NOT here: it is a secret
+# (`npx wrangler secret put MODARCHIVE_KEY`).
+[vars]
+MONTHLY_BUDGET = "3000"
+QUOTA_RESERVE = "300"
+CALLS_PER_RUN = "4"
+POOL_MAX = "20000"
+FORMATS = "MOD,XM,S3M,IT"
+
+[observability]
+enabled = true

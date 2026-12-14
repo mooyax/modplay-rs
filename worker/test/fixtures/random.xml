@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<modarchive>
+  <sponsor>
+    <details>
+      <link>https://scenesat.com</link>
+      <image>https://modarchive.org/sponsor.png</image>
+      <text><![CDATA[SceneSat Radio]]></text>
+    </details>
+  </sponsor>
+  <module>
+    <filename>1-oxygene(part i).mod</filename>
+    <format>MOD</format>
+    <url>https://api.modarchive.org/downloads.php?moduleid=126239#1-oxygene(part i).mod</url>
+    <date>Fri 1st Jan 2010</date>
+    <timestamp>1262304000</timestamp>
+    <id>126239</id>
+    <hash>0A1B2C3D4E5F60718293A4B5C6D7E8F9</hash>
+    <featured><state></state><date></date><timestamp></timestamp></featured>
+    <favourites><favoured>0</favoured><myfav>0</myfav></favourites>
+    <size>98KB</size>
+    <bytes>100352</bytes>
+    <hits>1234</hits>
+    <infopage>https://modarchive.org/index.php?request=view_by_moduleid&amp;query=126239</infopage>
+    <songtitle><![CDATA[1-oxygene(part i) & more]]></songtitle>
+    <hidetext>0</hidetext>
+    <comment><![CDATA[]]></comment>
+    <instruments><![CDATA[st-01:bass
+st-01:snare]]></instruments>
+    <genreid>0</genreid>
+    <genretext>n/a</genretext>
+    <channels>4</channels>
+    <overall_ratings>
+      <comment_rating>0</comment_rating>
+      <comment_total>0</comment_total>
+      <review_rating>0</review_rating>
+      <review_total>0</review_total>
+    </overall_ratings>
+    <license>
+      <licenseid>default</licenseid>
+      <title>Mod Archive Distribution license</title>
+      <description><![CDATA[Uploaded under the Mod Archive's terms.]]></description>
+      <imageurl></imageurl>
+      <deedurl></deedurl>
+      <legalurl></legalurl>
+    </license>
+    <artist_info>
+      <artists>0</artists>
+      <guessed_artists>1</guessed_artists>
+      <guessed_artist>
+        <alias>vinceblood</alias>
+      </guessed_artist>
+    </artist_info>
+  </module>
+</modarchive>
