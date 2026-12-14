@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<modarchive>
+  <sponsor><details><text><![CDATA[SceneSat Radio]]></text></details></sponsor>
+  <results>4</results>
+  <totalpages>2</totalpages>
+  <module>
+    <filename>space_debris.xm</filename>
+    <format>XM</format>
+    <url>https://evil.example.com/space_debris.xm</url>
+    <id>40475</id>
+    <hash>ffeeddccbbaa99887766554433221100</hash>
+    <bytes>457216</bytes>
+    <infopage>https://evil.example.com/page</infopage>
+    <songtitle><![CDATA[Space Debris]]></songtitle>
+    <genreid>2</genreid>
+    <genretext>Electronic - General</genretext>
+    <channels>8</channels>
+    <overall_ratings>
+      <comment_rating>9.4</comment_rating>
+      <comment_total>52</comment_total>
+      <review_rating>9</review_rating>
+      <review_total>3</review_total>
+    </overall_ratings>
+    <license>
+      <licenseid>by-nc-sa</licenseid>
+      <title>Attribution Non-commercial Share Alike</title>
+      <deedurl>https://creativecommons.org/licenses/by-nc-sa/3.0/</deedurl>
+    </license>
+    <artist_info>
+      <artists>1</artists>
+      <artist>
+        <id>69141</id>
+        <alias>Captain</alias>
+        <profile>https://modarchive.org/index.php?request=view_profile&amp;query=69141</profile>
+      </artist>
+      <guessed_artists>0</guessed_artists>
+    </artist_info>
+  </module>
+  <module>
+    <filename>1999.it</filename>
+    <format>IT</format>
+    <id>50001</id>
+    <hash>11112222333344445555666677778888</hash>
+    <bytes>2048000</bytes>
+    <infopage>https://modarchive.org/index.php?request=view_by_moduleid&amp;query=50001</infopage>
+    <songtitle>1999</songtitle>
+    <genreid>48</genreid>
+    <genretext>Trance - General</genretext>
+    <channels>32</channels>
+    <overall_ratings>
+      <comment_rating>0</comment_rating>
+      <comment_total>0</comment_total>
+      <review_rating>7.5</review_rating>
+      <review_total>2</review_total>
+    </overall_ratings>
+    <license><licenseid>default</licenseid><title>Mod Archive Distribution license</title><deedurl>javascript:alert(1)</deedurl></license>
+    <artist_info>
+      <artists>2</artists>
+      <artist><id>1</id><alias>Alpha</alias><profile>http://modarchive.org/x</profile></artist>
+      <artist><id>2</id><alias>Beta</alias></artist>
+      <guessed_artists>2</guessed_artists>
+      <guessed_artist><alias>alpha</alias></guessed_artist>
+      <guessed_artist><alias>Gamma</alias></guessed_artist>
+    </artist_info>
+  </module>
+  <module>
+    <filename>tune.s3m</filename>
+    <format>S3M</format>
+    <id>50002</id>
+    <bytes>300000</bytes>
+    <songtitle><![CDATA[Tune]]></songtitle>
+    <genreid>2</genreid>
+    <genretext>Electronic - General</genretext>
+    <channels>16</channels>
+    <overall_ratings><comment_rating>6</comment_rating><comment_total>4</comment_total><review_rating>0</review_rating><review_total>0</review_total></overall_ratings>
+  </module>
+  <module>
+    <filename>chip.ahx</filename>
+    <format>AHX</format>
+    <id>50003</id>
+    <bytes>4000</bytes>
+    <songtitle>chip</songtitle>
+    <channels>4</channels>
+  </module>
+</modarchive>

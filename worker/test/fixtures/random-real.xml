@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<modarchive>
+<sponsor><details>
+ <link>https://scenesat.com</link>
+ <image>https://api.modarchive.org/image-sponsor.php?id=15</image>
+ <text>modarchive.org - hosted by SceneSat</text>
+ <imagehtml><![CDATA[<a href='https://scenesat.com'><img src='https://api.modarchive.org/image-sponsor.php?id=15' alt='modarchive.org - hosted by SceneSat' border='0'></a>]]></imagehtml>
+</details></sponsor><results>1</results>
+<totalpages>0</totalpages>
+<module>
+<filename>1-oxygenepart_i.mod</filename>
+<format>MOD</format>
+<url><![CDATA[https://api.modarchive.org/downloads.php?moduleid=126239#1-oxygenepart_i.mod]]></url>
+<date>Fri 29th Apr 2005</date>
+<timestamp>1114812000</timestamp>
+<id>126239</id>
+<hash>91f19f93790cbe0d52aa25cdcc7e52d0</hash>
+<featured>
+        <state></state>
+        <date></date>
+        <timestamp></timestamp>
+</featured>
+<favourites>
+        <favoured>0</favoured>
+        <myfav>0</myfav>
+</favourites>
+<size>209.72KB</size>
+<bytes>214762</bytes>
+<hits>421</hits>
+<infopage>http://modarchive.org/module.php?126239</infopage>
+<songtitle><![CDATA[1-oxygene(part i)]]></songtitle>
+<hidetext>0</hidetext>
+<comment><![CDATA[]]></comment>
+<instruments><![CDATA[megabass
+Synthetic Strings 2]]></instruments>
+<genreid>0</genreid>
+<genretext>n/a</genretext>
+<channels>4</channels>
+<overall_ratings>
+        <comment_rating>0.0</comment_rating>
+        <comment_total>0</comment_total>
+        <review_rating>0</review_rating>
+        <review_total>0</review_total>
+</overall_ratings>
+<license>
+        <licenseid>default</licenseid>
+        <title><![CDATA[Mod Archive Distribution]]></title>
+        <description><![CDATA[No specific license terms.]]></description>
+        <imageurl><![CDATA[]]></imageurl>
+        <deedurl><![CDATA[https://modarchive.org/index.php?terms-upload]]></deedurl>
+        <legalurl><![CDATA[https://modarchive.org/index.php?terms-upload]]></legalurl>
+</license>
+<artist_info>
+<artists>0</artists>
+<guessed_artists>1</guessed_artists>
+<guessed_artist>
+
+<alias>vinceblood</alias>
+
+</guessed_artist>
+</artist_info>
+
+
+
+</module>
+</modarchive>
