@@ -35,6 +35,8 @@ export interface Track {
   infopage: string;
   /** When this Worker added the track (ISO time). */
   added: string;
+  /** When this Worker last asked the Mod Archive about this track because an app reported it. */
+  checked?: string;
 }
 
 export interface ListResult {
@@ -199,7 +201,7 @@ export function toTrack(m: Node, formats: string[], now: string): Track | null {
   };
 }
 
-function root(xml: string): Node {
+function parseRoot(xml: string): Node {
   let doc: unknown;
   try {
     doc = parser.parse(xml);
@@ -210,6 +212,11 @@ function root(xml: string): Node {
   // An empty <modarchive></modarchive> parses as "".
   const r = top === "" ? {} : obj(top);
   if (!r) throw new ApiError("the response has no <modarchive> element");
+  return r;
+}
+
+function root(xml: string): Node {
+  const r = parseRoot(xml);
   const err = text(r["error"]).trim();
   if (err) throw new ApiError(`the API answered with an error: ${err.slice(0, 200)}`);
   return r;
@@ -226,6 +233,26 @@ export function parseModules(xml: string, formats: string[], now: string): ListR
   }
   const pages = int(r["totalpages"]);
   return { tracks, skipped: modules.length - tracks.length, totalPages: pages > 0 ? pages : null };
+}
+
+export type ByIdResult =
+  /** The module exists. track is null when it is in a format the pool doesn't keep. */
+  | { kind: "found"; track: Track | null }
+  /** The module was merged into another id (a duplicate). */
+  | { kind: "redirect"; to: number }
+  /** The API answered with an error (for example, no such module). */
+  | { kind: "error"; message: string };
+
+/** Parses view_by_moduleid, which can also answer with <redirect> or <error>. */
+export function parseById(xml: string, formats: string[], now: string): ByIdResult {
+  const r = parseRoot(xml);
+  const modules = list(r["module"]);
+  const redirect = int(r["redirect"]) || int(modules[0]?.["redirect"]);
+  if (redirect > 0) return { kind: "redirect", to: redirect };
+  const err = text(r["error"]).trim();
+  if (err) return { kind: "error", message: err.slice(0, 200) };
+  if (modules.length === 0) return { kind: "error", message: "no module in the response" };
+  return { kind: "found", track: toTrack(modules[0], formats, now) };
 }
 
 /** Parses view_requests. Returns null when the numbers aren't where we expect them. */
@@ -247,6 +274,7 @@ export type Request =
   | { request: "random"; format?: string }
   // query is required by the API: the rating to list (view_by_rating_comments&query=9).
   | { request: "view_by_rating_comments" | "view_by_rating_reviews"; format?: string; rating: number; page: number }
+  | { request: "view_by_moduleid"; id: number }
   | { request: "view_requests" };
 
 /** A short description for logs. Never includes the key. */
@@ -254,6 +282,7 @@ export function describe(req: Request): string {
   const parts: string[] = [req.request];
   if ("format" in req && req.format) parts.push(`format=${req.format}`);
   if ("rating" in req) parts.push(`rating=${req.rating}`);
+  if ("id" in req) parts.push(`id=${req.id}`);
   if ("page" in req) parts.push(`page=${req.page}`);
   return parts.join(" ");
 }
@@ -263,6 +292,7 @@ export function requestUrl(key: string, req: Request): string {
   p.set("key", key);
   p.set("request", req.request);
   if ("rating" in req) p.set("query", String(req.rating));
+  if ("id" in req) p.set("query", String(req.id));
   if ("format" in req && req.format) p.set("format", req.format);
   if ("page" in req) p.set("page", String(req.page));
   return `${API_BASE}?${p.toString()}`;

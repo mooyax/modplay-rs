@@ -5,6 +5,7 @@
 //   GET  /v1/random        random tracks from the pool, with optional filters (empty list if none match)
 //   GET  /v1/genres        genres and formats in the pool, for the app's filter screen
 //   GET  /v1/status        pool size and when it last grew
+//   POST /v1/report        the app says a track looked wrong when it downloaded it (id only)
 //   POST /admin/run        runs the cron job now (only when ADMIN_TOKEN is set)
 //
 // The Worker only hands out track information. The app downloads each file straight
@@ -13,6 +14,9 @@
 import { loadConfig, type Config, type Env } from "./config";
 import { fill } from "./fill";
 import { readMeta, pickRandom, type Filter } from "./pool";
+import { enqueue, REASONS, type Reason } from "./reports";
+
+const MAX_MODULE_ID = 10_000_000;
 
 const MAX_COUNT = 20;
 const MAX_EXCLUDE = 200;
@@ -109,6 +113,22 @@ export async function handleFetch(req: Request, env: Env): Promise<Response> {
     const auth = req.headers.get("Authorization") ?? "";
     if (!sameToken(auth, `Bearer ${env.ADMIN_TOKEN}`)) return json({ error: "unauthorized" }, 401);
     return json(await fill(env, cfg));
+  }
+
+  if (url.pathname === "/v1/report") {
+    if (req.method !== "POST") return json({ error: "use POST" }, 405);
+    let body: { id?: unknown; reason?: unknown };
+    try {
+      body = await req.json();
+    } catch {
+      return json({ error: "send JSON like {\"id\": 126239, \"reason\": \"missing\"}" }, 400);
+    }
+    const id = typeof body?.id === "number" ? body.id : NaN;
+    if (!Number.isInteger(id) || id <= 0 || id > MAX_MODULE_ID) return json({ error: "id must be a module id" }, 400);
+    const reason: Reason = REASONS.includes(body.reason as Reason) ? (body.reason as Reason) : "other";
+    const status = await enqueue(env.POOL, id, reason, cfg.reportQueueMax, new Date().toISOString());
+    // 202 whatever happened: the app has nothing more to do either way.
+    return json({ status }, 202);
   }
 
   if (req.method !== "GET" && req.method !== "HEAD") return json({ error: "use GET" }, 405);

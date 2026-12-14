@@ -8,11 +8,11 @@ compatibility_date = "2026-12-01"
 [triggers]
 crons = ["0 * * * *"]
 
-# Create the namespace with `npx wrangler kv namespace create POOL` and put the id it
-# prints here (the id is not a secret).
+# The KV namespace "featherplay-pool" (created 2026-12-14). The id is not a secret.
+# For another account: `npx wrangler kv namespace create featherplay-pool`, then put the id here.
 [[kv_namespaces]]
 binding = "POOL"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+id = "7cbf90ce838d42c789afe7d53212897a"
 
 # Numbers can be changed here without touching the code. See src/config.ts for why
 # each default was chosen. The API key is NOT here: it is a secret
@@ -25,6 +25,9 @@ POOL_MAX = "20000"
 FORMATS = "MOD,XM,S3M,IT"
 # Ratings asked for with the rating lists (the API needs query=<rating>).
 LIST_RATINGS = "10,9,8,7"
+# Reported tracks checked per run (out of CALLS_PER_RUN) and most ids waiting.
+REPORT_CHECKS_PER_RUN = "2"
+REPORT_QUEUE_MAX = "500"
 
 [observability]
 enabled = true

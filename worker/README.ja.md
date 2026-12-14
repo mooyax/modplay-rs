@@ -25,9 +25,11 @@ Featherplay のランダム再生のために、[The Mod Archive](https://modarc
 |---|---|---|
 | `POOL_MAX` | 20,000 | プールの曲数の上限。届いたら API を呼ぶのをやめます（KV で約 10 MB。無料枠は 1 GB）。増やすときはこの値を上げてデプロイし直します。 |
 | `FORMATS` | `MOD,XM,S3M,IT` | プールに入れる形式。ほかの形式の曲は捨てます。 |
+| `REPORT_CHECKS_PER_RUN` | 2 | 1 回の cron で、アプリから知らせのあった曲を確かめる件数（`CALLS_PER_RUN` の中から使う）。 |
+| `REPORT_QUEUE_MAX` | 500 | 確かめ待ちの ID の上限。いっぱいのあいだは新しい知らせを捨てます。 |
 | `LIST_RATINGS` | `10,9,8,7` | 評価順の一覧で取りに行く評価（API の必須の `query`）。高い順に、全形式の 10 を取り終えてから 9 へ進みます。 |
 
-1 回の実行の中身は、評価順の一覧（`view_by_rating_comments` / `view_by_rating_reviews`、形式・評価ごと）を 1 ページと、`random` を残りの回数です。一覧は実行ごとに次の形式・次のページへ進み、最後のページまで行ったら使わなくなります（そのあとは `random` だけ）。
+1 回の実行の中身は、アプリから知らせのあった曲の確認（あれば最大 `REPORT_CHECKS_PER_RUN` 件）、評価順の一覧（`view_by_rating_comments` / `view_by_rating_reviews`、形式・評価ごと）を 1 ページと、`random` を残りの回数です。一覧は実行ごとに次の形式・次のページへ進み、最後のページまで行ったら使わなくなります（そのあとは `random` だけ）。プールにすでにある曲が一覧や `random` でまた来たときは、評価などを新しい値で上書きします。
 
 1 回の呼び出しが失敗しても、同じ実行の残りの呼び出しは続けます。一覧の呼び出しが 3 回続けて失敗したら、その一覧は使わなくなります（毎回 1 回分を無駄にしないため）。HTTP 401・403・429（キーの拒否やアクセスの制限）が返ったときだけ、その実行を止めます。
 
@@ -95,6 +97,26 @@ Featherplay のランダム再生のために、[The Mod Archive](https://modarc
 
 プールの曲数と最後に増えた時刻。`{"total", "updated", "formats"}`
 
+### `POST /v1/report`
+
+アプリが曲をダウンロードしたときにおかしかった曲を知らせます。送るのは ID だけで、値は送りません（誰でも呼べるので、値を受け取るとプールを書き換えられてしまうため）。
+
+```json
+{"id": 126239, "reason": "missing"}
+```
+
+`reason` は `missing`（ダウンロードできない）・`hash`（MD5 が `hash` と違う）・`format`（形式やチャンネル数が違う）・`other`。返事はいつも 202 で、`{"status": "queued" | "already" | "full" | "busy"}`。アプリはどれでも何もしなくてよいです。
+
+知らせのあった ID は順番待ちの列（KV の `reports`、最大 `REPORT_QUEUE_MAX` 件）に入り、次の cron から古い順に `view_by_moduleid` で Mod Archive に確かめます。
+
+- あれば、評価・ジャンルなども含めて最新の値で上書き（`checked` に確かめた時刻）
+- 別の ID にまとめられていれば（`redirect`）、プールから外す
+- API がエラーで答えることが 2 回続いたら、プールから外す
+- 通信や HTTP のエラーのときは列に残して、次の回にもう一度
+- プールにない ID の知らせは、API を呼ばずに捨てる
+
+確かめる回数は 1 回の cron で `REPORT_CHECKS_PER_RUN` 件までで、`CALLS_PER_RUN` の 4 回の中から使います（月の回数は増えません）。プールが満杯でも、知らせのあった曲の確認は続けます。同じ ID への知らせは 1 回分しか書き込まないので、たくさんの人が同じ曲で知らせても KV の書き込みは増えません。
+
 ### `POST /admin/run`（任意）
 
 Secret `ADMIN_TOKEN` を登録したときだけ使えます。cron と同じ処理をすぐに 1 回走らせ、結果を返します（月の予算は同じように数えます）。
@@ -107,13 +129,15 @@ curl -X POST https://featherplay-pool.<あなたのサブドメイン>.workers.d
 
 Cloudflare のアカウントと Node.js（20 以上）が必要です。
 
+Windows の PowerShell で `npm` / `npx` がスクリプトの実行ポリシーで止められるときは、`npm.cmd` / `npx.cmd` と書きます。
+
 ```sh
 cd worker
 npm install
 npx wrangler login
 
-# 1. KV を作り、表示された id を wrangler.toml の REPLACE_WITH_KV_NAMESPACE_ID と置き換える
-npx wrangler kv namespace create POOL
+# 1. 済み：KV「featherplay-pool」を作り、id は wrangler.toml に記入済み
+#    別のアカウントで作り直すときは npx wrangler kv namespace create featherplay-pool で作り、id を wrangler.toml に書く
 
 # 2. API キーを Secret に登録する（入力を求められたらキーを貼る。画面にもファイルにも残りません）
 npx wrangler secret put MODARCHIVE_KEY
