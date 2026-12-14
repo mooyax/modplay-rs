@@ -50,7 +50,14 @@ export interface Usage {
   maximum: number;
 }
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  /** HTTP status when the API answered with one that isn't OK. */
+  status?: number;
+  constructor(message: string, status?: number) {
+    super(message);
+    this.status = status;
+  }
+}
 
 const parser = new XMLParser({
   ignoreAttributes: true,
@@ -95,12 +102,17 @@ function list(v: unknown): Node[] {
   return o ? [o] : [];
 }
 
-/** Only https links on modarchive.org (or its subdomains) are passed on to the app. */
+/**
+ * Only links on modarchive.org (or its subdomains) are passed on to the app, always as https.
+ * The API itself answers some links as http (infopage is http://modarchive.org/module.php?<id>),
+ * so http on modarchive.org is upgraded rather than dropped.
+ */
 function safeModArchiveUrl(raw: string): string | null {
   try {
     const u = new URL(raw);
-    if (u.protocol !== "https:") return null;
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
     if (u.hostname !== "modarchive.org" && !u.hostname.endsWith(".modarchive.org")) return null;
+    u.protocol = "https:";
     return u.toString();
   } catch {
     return null;
@@ -233,13 +245,15 @@ export function parseUsage(xml: string): Usage | null {
 
 export type Request =
   | { request: "random"; format?: string }
-  | { request: "view_by_rating_comments" | "view_by_rating_reviews"; format?: string; page: number }
+  // query is required by the API: the rating to list (view_by_rating_comments&query=9).
+  | { request: "view_by_rating_comments" | "view_by_rating_reviews"; format?: string; rating: number; page: number }
   | { request: "view_requests" };
 
 /** A short description for logs. Never includes the key. */
 export function describe(req: Request): string {
   const parts: string[] = [req.request];
   if ("format" in req && req.format) parts.push(`format=${req.format}`);
+  if ("rating" in req) parts.push(`rating=${req.rating}`);
   if ("page" in req) parts.push(`page=${req.page}`);
   return parts.join(" ");
 }
@@ -248,6 +262,7 @@ export function requestUrl(key: string, req: Request): string {
   const p = new URLSearchParams();
   p.set("key", key);
   p.set("request", req.request);
+  if ("rating" in req) p.set("query", String(req.rating));
   if ("format" in req && req.format) p.set("format", req.format);
   if ("page" in req) p.set("page", String(req.page));
   return `${API_BASE}?${p.toString()}`;
@@ -263,6 +278,6 @@ export async function callApi(key: string, req: Request, fetcher: typeof fetch =
   } catch {
     throw new ApiError(`${describe(req)}: network error`);
   }
-  if (!res.ok) throw new ApiError(`${describe(req)}: HTTP ${res.status}`);
+  if (!res.ok) throw new ApiError(`${describe(req)}: HTTP ${res.status}`, res.status);
   return await res.text();
 }

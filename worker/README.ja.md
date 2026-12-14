@@ -25,8 +25,11 @@ Featherplay のランダム再生のために、[The Mod Archive](https://modarc
 |---|---|---|
 | `POOL_MAX` | 20,000 | プールの曲数の上限。届いたら API を呼ぶのをやめます（KV で約 10 MB。無料枠は 1 GB）。増やすときはこの値を上げてデプロイし直します。 |
 | `FORMATS` | `MOD,XM,S3M,IT` | プールに入れる形式。ほかの形式の曲は捨てます。 |
+| `LIST_RATINGS` | `10,9,8,7` | 評価順の一覧で取りに行く評価（API の必須の `query`）。高い順に、全形式の 10 を取り終えてから 9 へ進みます。 |
 
-1 回の実行の中身は、評価順の一覧（`view_by_rating_comments` / `view_by_rating_reviews`、形式ごと）を 1 ページと、`random` を残りの回数です。一覧は実行ごとに次の形式・次のページへ進み、最後のページまで行ったら使わなくなります（そのあとは `random` だけ）。
+1 回の実行の中身は、評価順の一覧（`view_by_rating_comments` / `view_by_rating_reviews`、形式・評価ごと）を 1 ページと、`random` を残りの回数です。一覧は実行ごとに次の形式・次のページへ進み、最後のページまで行ったら使わなくなります（そのあとは `random` だけ）。
+
+1 回の呼び出しが失敗しても、同じ実行の残りの呼び出しは続けます。一覧の呼び出しが 3 回続けて失敗したら、その一覧は使わなくなります（毎回 1 回分を無駄にしないため）。HTTP 401・403・429（キーの拒否やアクセスの制限）が返ったときだけ、その実行を止めます。
 
 数値はすべて `wrangler.toml` の `[vars]` で変えられます（理由は `src/config.ts` のコメントにもあります）。
 
@@ -126,7 +129,7 @@ npx wrangler deploy
 
 ### 最初の 1 回の確認
 
-テストは手で書いた XML で行っています（作業したクラウドの環境から modarchive.org に届かなかったため）。とくに登録済みの作者（`artist_info` の中の `artist`）と `view_requests` の要素名は推測を含みます。デプロイ前に一度、手元で本物の返事を確かめてください。
+テストの多くは手で書いた XML で行っています。`random` と `view_requests` は 2026-12-14 に PC で取った本物の返事でも確かめました（`test/fixtures/random-real.xml`）。評価順の一覧と、登録済みの作者（`artist_info` の中の `artist`）の要素名はまだ推測を含むので、デプロイ前に一度、手元で本物の返事を確かめてください。
 
 ```sh
 cd worker
@@ -153,4 +156,5 @@ npm run typecheck
 
 - 作者名（登録済み/推定）と元のページへのリンク、ライセンスの表示
 - App Review Information に Mod Archive の運営からの許可の返信のスクリーンショットを添付（ガイドライン 5.2.3）。Google Play にも同じ書類
+- `/v1/random` などは誰でも呼べます。無料プランの KV は読み出しが 1 日 10 万回までなので、公開前に Cloudflare のダッシュボードでこの Worker のルートにレート制限のルール（例：同じ IP から 1 分に 60 回まで）を入れておきます
 - アプリがこの Worker と Mod Archive に通信するようになるので、プライバシーポリシー（`app/store/site/privacy.html`）の見直し。Worker は利用者の情報を保存しませんが、`wrangler.toml` の `[observability]` を有効にしているため、Cloudflare のログには呼び出しの記録（日時・パスなど）が数日残ります。cron の結果だけ見られればよいなら、`enabled = false` にして `wrangler tail` で見る形にもできます。

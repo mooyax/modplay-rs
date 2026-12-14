@@ -25,8 +25,11 @@ Other settings:
 |---|---|---|
 | `POOL_MAX` | 20,000 | Most tracks in the pool. Once reached, the Worker stops calling the API (about 10 MB of KV; the free tier has 1 GB). Raise it and redeploy to grow the pool. |
 | `FORMATS` | `MOD,XM,S3M,IT` | Formats kept. Tracks in other formats are dropped. |
+| `LIST_RATINGS` | `10,9,8,7` | Ratings asked for with the rating lists (the API's required `query`). Highest first: every format's 10 list before any 9 list. |
 
-Each run asks for one page of a rating-ordered list (`view_by_rating_comments` / `view_by_rating_reviews`, per format) and uses the rest on `random`. Lists move on to the next format and page every run and are dropped after their last page (after that, only `random`).
+Each run asks for one page of a rating-ordered list (`view_by_rating_comments` / `view_by_rating_reviews`, per format and rating) and uses the rest on `random`. Lists move on to the next format and page every run and are dropped after their last page (after that, only `random`).
+
+A failed call doesn't stop the rest of the run. A list that fails 3 times in a row is dropped, so it can't waste a call every run. Only HTTP 401, 403 and 429 (key refused, access limited) stop the run.
 
 All numbers can be changed in `[vars]` in `wrangler.toml` (`src/config.ts` explains them too).
 
@@ -91,7 +94,7 @@ It then runs every hour on the hour. Watch it with `npx wrangler tail` or in the
 
 ### Checking the first run
 
-The tests use hand-written XML (the cloud machine that wrote them could not reach modarchive.org). The element names for registered artists (`artist` inside `artist_info`) and for `view_requests` are partly guessed. Before deploying, check one real reply locally:
+Most tests use hand-written XML. `random` and `view_requests` were also checked against real replies taken on a PC on 2026-12-14 (`test/fixtures/random-real.xml`). The rating lists and the element names for registered artists (`artist` inside `artist_info`) are still partly guessed. Before deploying, check one real reply locally:
 
 ```sh
 cd worker
@@ -111,3 +114,7 @@ cd worker
 npm test            # vitest (the API is mocked; no key is used)
 npm run typecheck
 ```
+
+## Before the app uses it
+
+- `/v1/random` and the other routes are open to anyone. A free-plan KV allows 100,000 reads a day, so before release add a rate limiting rule for this Worker's route in the Cloudflare dashboard (for example, 60 requests a minute per IP).

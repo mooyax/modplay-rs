@@ -23,6 +23,8 @@ QUOTA_RESERVE = "300"
 CALLS_PER_RUN = "4"
 POOL_MAX = "20000"
 FORMATS = "MOD,XM,S3M,IT"
+# Ratings asked for with the rating lists (the API needs query=<rating>).
+LIST_RATINGS = "10,9,8,7"
 
 [observability]
 enabled = true

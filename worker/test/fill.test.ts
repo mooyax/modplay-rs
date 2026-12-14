@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULTS, loadConfig } from "../src/config";
-import { allowance, fill, plan, usageKey, type State } from "../src/fill";
+import { allowance, fill, MAX_LIST_FAILS, plan, usageKey, type State } from "../src/fill";
 import { clearChunkCache, readMeta } from "../src/pool";
 import { fakeApi, fixtures, makeEnv, MemoryKV, TEST_KEY } from "./helpers";
 
@@ -31,27 +31,36 @@ describe("plan", () => {
   const fresh: State = { lists: {}, turn: 0, lastRun: null };
   it("asks for one rating-list page and fills the rest with random", () => {
     expect(plan(cfg, fresh, 4)).toEqual([
-      { request: "view_by_rating_comments", format: "MOD", page: 1 },
+      { request: "view_by_rating_comments", format: "MOD", rating: 10, page: 1 },
       { request: "random", format: "MOD" },
       { request: "random", format: "XM" },
       { request: "random", format: "S3M" },
     ]);
   });
+  it("asks every format's top rating before the next rating", () => {
+    const lists: State["lists"] = {};
+    for (const r of ["view_by_rating_comments", "view_by_rating_reviews"])
+      for (const f of cfg.formats) lists[`${r}:${f}:10`] = { page: 2, totalPages: 1, done: true };
+    expect(plan(cfg, { lists, turn: 0, lastRun: null }, 1)).toEqual([
+      { request: "view_by_rating_comments", format: "MOD", rating: 9, page: 1 },
+    ]);
+  });
   it("takes turns and skips finished lists", () => {
     const s: State = {
-      lists: { "view_by_rating_comments:XM": { page: 9, totalPages: 8, done: true } },
+      lists: { "view_by_rating_comments:XM:10": { page: 9, totalPages: 8, done: true } },
       turn: 1,
       lastRun: null,
     };
     expect(plan(cfg, s, 2)).toEqual([
-      { request: "view_by_rating_comments", format: "S3M", page: 1 },
+      { request: "view_by_rating_comments", format: "S3M", rating: 10, page: 1 },
       { request: "random", format: "XM" },
     ]);
   });
   it("uses only random once every list is done", () => {
     const lists: State["lists"] = {};
-    for (const r of ["view_by_rating_comments", "view_by_rating_reviews"])
-      for (const f of cfg.formats) lists[`${r}:${f}`] = { page: 2, totalPages: 1, done: true };
+    for (const rating of cfg.listRatings)
+      for (const r of ["view_by_rating_comments", "view_by_rating_reviews"])
+        for (const f of cfg.formats) lists[`${r}:${f}:${rating}`] = { page: 2, totalPages: 1, done: true };
     expect(plan(cfg, { lists, turn: 0, lastRun: null }, 2).map((r) => r.request)).toEqual(["random", "random"]);
   });
 });
@@ -63,23 +72,26 @@ describe("fill", () => {
     const r = await fill(makeEnv(kv), cfg, NOW, api.fetch);
     expect(api.counted()).toBe(4);
     expect(api.urls[0].searchParams.get("request")).toBe("view_requests");
-    expect(r).toMatchObject({ calls: 4, added: 4, skipped: 1, poolTotal: 4, usedThisMonth: 4, stopped: null, error: null });
+    // The rating list carries its required query.
+    expect(api.urls[1].searchParams.get("request")).toBe("view_by_rating_comments");
+    expect(api.urls[1].searchParams.get("query")).toBe("10");
+    expect(r).toMatchObject({ calls: 4, added: 4, skipped: 1, poolTotal: 4, usedThisMonth: 4, stopped: null, error: null, failed: 0 });
     expect(r.keyUsage).toEqual({ current: 120, maximum: 5000 });
     expect(kv.data.get(usageKey(NOW))).toBe("4");
     expect(kv.data.get("usage:2026-12")).toBe("4");
     const state: State = JSON.parse(kv.data.get("state")!);
     expect(state.turn).toBe(1);
-    expect(state.lists["view_by_rating_comments:MOD"]).toEqual({ page: 2, totalPages: 2, done: false });
+    expect(state.lists["view_by_rating_comments:MOD:10"]).toEqual({ page: 2, totalPages: 2, done: false });
     // The three random calls all answer the same module, so it is stored once.
     expect((await readMeta(kv.asKV())).total).toBe(4);
   });
 
   it("marks a list done after its last page", async () => {
     const kv = new MemoryKV();
-    const s: State = { lists: { "view_by_rating_comments:MOD": { page: 2, totalPages: 2, done: false } }, turn: 0, lastRun: null };
+    const s: State = { lists: { "view_by_rating_comments:MOD:10": { page: 2, totalPages: 2, done: false } }, turn: 0, lastRun: null };
     await kv.put("state", JSON.stringify(s));
     await fill(makeEnv(kv), cfg, NOW, fakeApi().fetch);
-    expect(JSON.parse(kv.data.get("state")!).lists["view_by_rating_comments:MOD"].done).toBe(true);
+    expect(JSON.parse(kv.data.get("state")!).lists["view_by_rating_comments:MOD:10"].done).toBe(true);
   });
 
   it("keeps a count across runs and stops when the paced budget is used", async () => {
@@ -134,7 +146,27 @@ describe("fill", () => {
     expect(r.keyUsage).toBeNull();
   });
 
-  it("stops after a failed call and keeps what it got", async () => {
+  it("keeps going after a list answers with an error, and gives that list up after repeated errors", async () => {
+    const kv = new MemoryKV();
+    const api = () =>
+      fakeApi((u) => (u.searchParams.get("request") === "view_by_rating_comments" ? fixtures.errorXml : undefined));
+    let r = await fill(makeEnv(kv), cfg, NOW, api().fetch);
+    // The list failed, but the three random calls after it still ran.
+    expect(r).toMatchObject({ calls: 4, failed: 1, added: 1, stopped: null });
+    expect(r.error).toMatch(/view_by_rating_comments format=MOD rating=10 page=1/);
+    const k = "view_by_rating_comments:MOD:10";
+    expect(JSON.parse(kv.data.get("state")!).lists[k]).toEqual({ page: 1, totalPages: null, done: false, fails: 1 });
+    // Same list again until MAX_LIST_FAILS (turn moves on each run, so reset it).
+    for (let i = 2; i <= MAX_LIST_FAILS; i++) {
+      const st: State = JSON.parse(kv.data.get("state")!);
+      st.turn = 0;
+      await kv.put("state", JSON.stringify(st));
+      r = await fill(makeEnv(kv), cfg, NOW, api().fetch);
+    }
+    expect(JSON.parse(kv.data.get("state")!).lists[k]).toMatchObject({ fails: MAX_LIST_FAILS, done: true });
+  });
+
+  it("stops on a rate limit and keeps what it got", async () => {
     const kv = new MemoryKV();
     let n = 0;
     const api = fakeApi((u) => {
@@ -145,6 +177,7 @@ describe("fill", () => {
     expect(api.counted()).toBe(3); // list, random, random(429)
     expect(r.calls).toBe(3);
     expect(r.error).toBe("random format=XM: HTTP 429");
+    expect(r.stopped).toBe("the API answered HTTP 429");
     expect(r.added).toBe(4);
     expect(kv.data.get("usage:2026-12")).toBe("3");
   });
@@ -180,5 +213,6 @@ describe("loadConfig", () => {
     expect(
       loadConfig(makeEnv(kv, { MONTHLY_BUDGET: "1000", CALLS_PER_RUN: "999", POOL_MAX: "x", FORMATS: "xm, it ,bad!" })),
     ).toEqual({ ...DEFAULTS, monthlyBudget: 1000, callsPerRun: 40, formats: ["XM", "IT"] });
+    expect(loadConfig(makeEnv(kv, { LIST_RATINGS: "9, 8,0,11,x,9" })).listRatings).toEqual([9, 8]);
   });
 });

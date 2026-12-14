@@ -14,6 +14,7 @@ export interface Env {
   CALLS_PER_RUN?: string;
   POOL_MAX?: string;
   FORMATS?: string;
+  LIST_RATINGS?: string;
 }
 
 export interface Config {
@@ -27,6 +28,8 @@ export interface Config {
   poolMax: number;
   /** Formats kept in the pool (as the API spells them, upper case). */
   formats: string[];
+  /** Ratings asked for with the rating lists (their required query), highest first. */
+  listRatings: number[];
 }
 
 export const DEFAULTS: Config = {
@@ -42,6 +45,9 @@ export const DEFAULTS: Config = {
   // 250 tracks per KV chunk, 80 chunks. About 10 MB in KV, far below the free 1 GB.
   poolMax: 20000,
   formats: ["MOD", "XM", "S3M", "IT"],
+  // The rating lists need query=<rating>. Well-rated tracks are what random alone
+  // rarely finds (most tracks have no votes), so only the top of the scale is listed.
+  listRatings: [10, 9, 8, 7],
 };
 
 function num(v: string | undefined, fallback: number, min: number): number {
@@ -55,6 +61,10 @@ export function loadConfig(env: Env): Config {
     .split(",")
     .map((f) => f.trim().toUpperCase())
     .filter((f) => /^[A-Z0-9]{1,5}$/.test(f));
+  const ratings = (env.LIST_RATINGS ?? "")
+    .split(",")
+    .map((r) => Number(r.trim()))
+    .filter((r) => Number.isInteger(r) && r >= 1 && r <= 10);
   return {
     monthlyBudget: num(env.MONTHLY_BUDGET, DEFAULTS.monthlyBudget, 0),
     quotaReserve: num(env.QUOTA_RESERVE, DEFAULTS.quotaReserve, 0),
@@ -63,5 +73,6 @@ export function loadConfig(env: Env): Config {
     callsPerRun: Math.min(num(env.CALLS_PER_RUN, DEFAULTS.callsPerRun, 0), 40),
     poolMax: num(env.POOL_MAX, DEFAULTS.poolMax, 1),
     formats: formats.length > 0 ? formats : DEFAULTS.formats,
+    listRatings: ratings.length > 0 ? [...new Set(ratings)] : DEFAULTS.listRatings,
   };
 }

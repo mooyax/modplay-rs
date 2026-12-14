@@ -13,10 +13,18 @@ interface ListCursor {
   page: number;
   totalPages: number | null;
   done: boolean;
+  /** Failed calls in a row for this list. After MAX_LIST_FAILS it is marked done. */
+  fails?: number;
 }
 
+/** A list that fails this many times in a row is given up, so it can't use a call every run. */
+export const MAX_LIST_FAILS = 3;
+
+/** HTTP answers that mean "stop calling for now" rather than "this one request was bad". */
+const STOP_STATUSES = new Set([401, 403, 429]);
+
 export interface State {
-  /** Key: "<request>:<format>", e.g. "view_by_rating_comments:XM". */
+  /** Key: "<request>:<format>:<rating>", e.g. "view_by_rating_comments:XM:9". */
   lists: Record<string, ListCursor>;
   /** Moves on every run so formats and lists take turns. */
   turn: number;
@@ -35,7 +43,14 @@ export interface RunReport {
   keyUsage: { current: number; maximum: number } | null;
   /** Why the run made fewer calls than planned, if it did. */
   stopped: string | null;
+  /** The first error in this run. */
   error: string | null;
+  /** Counted calls that failed in this run. */
+  failed: number;
+}
+
+export function listKey(request: string, format: string, rating: number): string {
+  return `${request}:${format}:${rating}`;
 }
 
 export function usageKey(d: Date): string {
@@ -65,12 +80,15 @@ export function plan(cfg: Config, state: State, calls: number): Request[] {
   const out: Request[] = [];
   if (calls <= 0) return out;
 
-  const lists = LIST_REQUESTS.flatMap((request) => cfg.formats.map((format) => ({ request, format })));
+  // Highest rating first: every format's 10 list is asked for before any 9 list.
+  const lists = cfg.listRatings.flatMap((rating) =>
+    LIST_REQUESTS.flatMap((request) => cfg.formats.map((format) => ({ request, format, rating }))),
+  );
   for (let i = 0; i < lists.length; i++) {
-    const { request, format } = lists[(state.turn + i) % lists.length];
-    const cur = state.lists[`${request}:${format}`];
+    const { request, format, rating } = lists[(state.turn + i) % lists.length];
+    const cur = state.lists[listKey(request, format, rating)];
     if (cur?.done) continue;
-    out.push({ request, format, page: cur?.page ?? 1 });
+    out.push({ request, format, rating, page: cur?.page ?? 1 });
     break;
   }
   for (let i = 0; out.length < calls; i++) {
@@ -96,6 +114,7 @@ export async function fill(env: Env, cfg: Config, now: Date = new Date(), fetche
     keyUsage: null,
     stopped: null,
     error: null,
+    failed: 0,
   };
 
   const finish = async () => {
@@ -150,12 +169,13 @@ export async function fill(env: Env, cfg: Config, now: Date = new Date(), fetche
   for (const req of plan(cfg, state, calls)) {
     used++;
     report.calls++;
+    const isList = req.request === "view_by_rating_comments" || req.request === "view_by_rating_reviews";
+    const k = isList ? listKey(req.request, req.format ?? "", req.rating) : "";
     try {
       const res = parseModules(await callApi(key, req, fetcher), cfg.formats, at);
       incoming.push(...res.tracks);
       report.skipped += res.skipped;
-      if (req.request === "view_by_rating_comments" || req.request === "view_by_rating_reviews") {
-        const k = `${req.request}:${req.format}`;
+      if (isList) {
         const totalPages = res.totalPages;
         const empty = res.tracks.length + res.skipped === 0;
         state.lists[k] = {
@@ -165,10 +185,26 @@ export async function fill(env: Env, cfg: Config, now: Date = new Date(), fetche
         };
       }
     } catch (e) {
-      report.error = e instanceof ApiError ? e.message : `${describe(req)}: failed`;
-      report.stopped = "an API call failed";
-      break;
+      report.failed++;
+      const what = describe(req);
+      const msg = e instanceof ApiError ? e.message : "failed";
+      report.error ??= msg.startsWith(what) ? msg : `${what}: ${msg}`;
+      if (isList) {
+        // Keep the page, count the failure; a list that keeps failing is given up.
+        const cur = state.lists[k] ?? { page: req.page, totalPages: null, done: false };
+        const fails = (cur.fails ?? 0) + 1;
+        state.lists[k] = { ...cur, fails, done: fails >= MAX_LIST_FAILS };
+      }
+      // One bad answer shouldn't cost the rest of the run, but a rate limit or a
+      // refused key would fail every call, so those stop it.
+      if (e instanceof ApiError && e.status !== undefined && STOP_STATUSES.has(e.status)) {
+        report.stopped = `the API answered HTTP ${e.status}`;
+        break;
+      }
     }
+  }
+  if (report.failed > 0 && report.failed === report.calls && !report.stopped) {
+    report.stopped = "every API call failed";
   }
 
   try {
