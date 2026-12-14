@@ -3,7 +3,8 @@
 // Keys:
 //   pool:meta        summary: total, and per chunk the counts the random picker needs
 //   pool:chunk:<n>   up to CHUNK_SIZE tracks (JSON array)
-//   pool:ids         every id in the pool (only the cron reads it, to skip duplicates)
+//   pool:index       id -> chunk number for every track (only the cron reads it, to find
+//                    a track to update or remove). Replaces the old pool:ids list.
 //
 // Tracks are split into chunks so an app request reads one or a few small values
 // instead of the whole pool (a free-plan Worker has little CPU per request).
@@ -12,7 +13,7 @@ import type { Track } from "./modarchive";
 
 export const CHUNK_SIZE = 250;
 const META_KEY = "pool:meta";
-const IDS_KEY = "pool:ids";
+const INDEX_KEY = "pool:index";
 const chunkKey = (n: number) => `pool:chunk:${n}`;
 
 export interface ChunkInfo {
@@ -68,62 +69,159 @@ export async function readMeta(kv: KVNamespace, cacheTtl?: number): Promise<Meta
   return m && m.version === 1 ? m : emptyMeta();
 }
 
+type Index = Record<string, number>;
+
+/** id -> chunk number. Built from the chunks once if the pool was made before the index existed. */
+async function readIndex(kv: KVNamespace, meta: Meta): Promise<Index> {
+  const idx = await kv.get<Index>(INDEX_KEY, "json");
+  if (idx) return idx;
+  const built: Index = {};
+  for (let n = 0; n < meta.chunks.length; n++) {
+    for (const t of (await kv.get<Track[]>(chunkKey(n), "json")) ?? []) built[t.id] = n;
+  }
+  return built;
+}
+
+/** Recounts the pool-wide totals from the chunk summaries, keeping genre names. */
+function recount(meta: Meta, names: Record<string, string>): void {
+  const formats: Record<string, number> = {};
+  const genres: Meta["genres"] = {};
+  let total = 0;
+  for (const c of meta.chunks) {
+    total += c.size;
+    for (const [f, n] of Object.entries(c.formats)) formats[f] = (formats[f] ?? 0) + n;
+    for (const [g, n] of Object.entries(c.genres)) {
+      const name = names[g] || meta.genres[g]?.name || "";
+      genres[g] = { name, count: (genres[g]?.count ?? 0) + n };
+    }
+  }
+  meta.total = total;
+  meta.formats = formats;
+  meta.genres = genres;
+}
+
+export interface Changes {
+  /** Tracks to add, or to update when the pool already has them. */
+  upserts?: Track[];
+  /** Ids to take out of the pool. */
+  removals?: number[];
+}
+
+export interface ChangeResult {
+  added: number;
+  updated: number;
+  removed: number;
+}
+
 /**
- * Adds tracks that aren't in the pool yet, up to poolMax. Returns how many were added.
+ * Adds new tracks (up to poolMax), updates the ones the pool already has with fresher
+ * information (rating, genre, ...; the time it was first added is kept), and removes ids.
  * Only the cron calls this, once per run, so there is a single writer.
  */
-export async function addTracks(kv: KVNamespace, incoming: Track[], poolMax: number, now: string): Promise<number> {
-  const meta = await readMeta(kv);
-  const ids = new Set((await kv.get<number[]>(IDS_KEY, "json")) ?? []);
+export async function applyChanges(kv: KVNamespace, changes: Changes, poolMax: number, now: string): Promise<ChangeResult> {
+  const result: ChangeResult = { added: 0, updated: 0, removed: 0 };
+  const upserts = changes.upserts ?? [];
+  const removals = new Set(changes.removals ?? []);
+  if (upserts.length === 0 && removals.size === 0) return result;
 
-  const room = Math.max(0, poolMax - meta.total);
+  const meta = await readMeta(kv);
+  const index = await readIndex(kv, meta);
+  const chunks = new Map<number, Track[]>();
+  const dirty = new Set<number>();
+  const names: Record<string, string> = {};
+  const load = async (n: number) => {
+    let c = chunks.get(n);
+    if (!c) {
+      c = (await kv.get<Track[]>(chunkKey(n), "json")) ?? [];
+      chunks.set(n, c);
+    }
+    return c;
+  };
+
+  for (const id of removals) {
+    const n = index[id];
+    if (n === undefined) continue;
+    const c = await load(n);
+    const i = c.findIndex((t) => t.id === id);
+    if (i >= 0) {
+      c.splice(i, 1);
+      dirty.add(n);
+      result.removed++;
+    }
+    delete index[id];
+  }
+
   const fresh: Track[] = [];
-  for (const t of incoming) {
-    if (fresh.length >= room) break;
-    if (ids.has(t.id)) continue;
-    ids.add(t.id);
+  const seen = new Set<number>();
+  let room = Math.max(0, poolMax - (meta.total - result.removed));
+  for (const t of upserts) {
+    if (removals.has(t.id) || seen.has(t.id)) continue;
+    seen.add(t.id);
+    if (t.genre?.name) names[t.genre.id] = t.genre.name;
+    const n = index[t.id];
+    if (n !== undefined) {
+      const c = await load(n);
+      const i = c.findIndex((x) => x.id === t.id);
+      if (i >= 0) {
+        c[i] = { ...t, added: c[i].added };
+        dirty.add(n);
+        result.updated++;
+        continue;
+      }
+    }
+    if (room <= 0) continue;
+    room--;
     fresh.push(t);
   }
-  if (fresh.length === 0) return 0;
 
-  // Fill the last chunk first, then start new ones.
-  const writes: Promise<void>[] = [];
-  let n = meta.chunks.length - 1;
-  let current: Track[] = [];
-  if (n >= 0 && meta.chunks[n].size < CHUNK_SIZE) {
-    current = (await kv.get<Track[]>(chunkKey(n), "json")) ?? [];
-  } else {
-    n++;
-  }
-  for (const t of fresh) {
-    if (current.length >= CHUNK_SIZE) {
-      writes.push(kv.put(chunkKey(n), JSON.stringify(current)));
-      meta.chunks[n] = summarize(current);
-      n++;
-      current = [];
+  // New tracks fill the last chunk first, then start new ones.
+  if (fresh.length > 0) {
+    let n = meta.chunks.length - 1;
+    if (n < 0 || meta.chunks[n].size >= CHUNK_SIZE) n++;
+    let current = n < meta.chunks.length ? await load(n) : [];
+    chunks.set(n, current);
+    for (const t of fresh) {
+      if (current.length >= CHUNK_SIZE) {
+        dirty.add(n);
+        n++;
+        current = [];
+        chunks.set(n, current);
+      }
+      current.push(t);
+      index[t.id] = n;
+      result.added++;
     }
-    current.push(t);
+    dirty.add(n);
   }
-  writes.push(kv.put(chunkKey(n), JSON.stringify(current)));
-  meta.chunks[n] = summarize(current);
-  await Promise.all(writes);
 
-  for (const t of fresh) {
-    meta.formats[t.format] = (meta.formats[t.format] ?? 0) + 1;
-    if (t.genre) {
-      const g = (meta.genres[t.genre.id] ??= { name: t.genre.name, count: 0 });
-      g.count++;
-      if (!g.name && t.genre.name) g.name = t.genre.name;
-    }
-  }
-  meta.total += fresh.length;
+  if (dirty.size === 0) return result;
+  await Promise.all(
+    [...dirty].map((n) => {
+      const c = chunks.get(n)!;
+      meta.chunks[n] = summarize(c);
+      return kv.put(chunkKey(n), JSON.stringify(c));
+    }),
+  );
+  for (const n of dirty) chunkCache.delete(n);
+  recount(meta, names);
   meta.updated = now;
 
-  // ids before meta: if the meta write failed, the next run would skip these ids
+  // index before meta: if the meta write failed, the next run would update these tracks
   // rather than store them twice.
-  await kv.put(IDS_KEY, JSON.stringify([...ids]));
+  await kv.put(INDEX_KEY, JSON.stringify(index));
   await kv.put(META_KEY, JSON.stringify(meta));
-  return fresh.length;
+  return result;
+}
+
+/** Adds tracks (and updates the ones already there). Returns how many were added. */
+export async function addTracks(kv: KVNamespace, incoming: Track[], poolMax: number, now: string): Promise<number> {
+  return (await applyChanges(kv, { upserts: incoming }, poolMax, now)).added;
+}
+
+/** True when the pool has this id. Reads the whole index, so only the cron should call it. */
+export async function hasTracks(kv: KVNamespace, ids: number[]): Promise<Set<number>> {
+  const index = await readIndex(kv, await readMeta(kv));
+  return new Set(ids.filter((id) => index[id] !== undefined));
 }
 
 export interface Filter {

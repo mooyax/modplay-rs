@@ -2,8 +2,12 @@
 // staying inside the monthly budget.
 
 import type { Config, Env } from "./config";
-import { ApiError, callApi, describe, parseModules, parseUsage, type Request, type Track } from "./modarchive";
-import { addTracks, readMeta } from "./pool";
+import { ApiError, callApi, describe, parseById, parseModules, parseUsage, type Request, type Track } from "./modarchive";
+import { applyChanges, hasTracks, readMeta } from "./pool";
+import { oldestFirst, readReports, REPORTS_KEY, type Reports } from "./reports";
+
+/** A reported track the API answered with an error this many times is removed. */
+export const MAX_STRIKES = 2;
 
 const STATE_KEY = "state";
 const LIST_REQUESTS = ["view_by_rating_comments", "view_by_rating_reviews"] as const;
@@ -36,6 +40,12 @@ export interface RunReport {
   /** Counted API calls made in this run. */
   calls: number;
   added: number;
+  /** Tracks already in the pool that got fresher information. */
+  updated: number;
+  /** Tracks taken out (reported and gone, or merged into another id). */
+  removed: number;
+  /** Reported tracks asked about in this run. */
+  checked: number;
   skipped: number;
   poolTotal: number;
   usedThisMonth: number;
@@ -108,6 +118,9 @@ export async function fill(env: Env, cfg: Config, now: Date = new Date(), fetche
     at,
     calls: 0,
     added: 0,
+    updated: 0,
+    removed: 0,
+    checked: 0,
     skipped: 0,
     poolTotal: 0,
     usedThisMonth: used,
@@ -135,7 +148,9 @@ export async function fill(env: Env, cfg: Config, now: Date = new Date(), fetche
     report.stopped = "MODARCHIVE_KEY is not set";
     return finish();
   }
-  if (meta.total >= cfg.poolMax) {
+  // A full pool still checks reported tracks; it just stops looking for new ones.
+  const full = meta.total >= cfg.poolMax;
+  if (full && Object.keys(await readReports(kv)).length === 0) {
     report.stopped = `the pool is full (${cfg.poolMax})`;
     return finish();
   }
@@ -165,14 +180,60 @@ export async function fill(env: Env, cfg: Config, now: Date = new Date(), fetche
     return finish();
   }
 
+  // Reported tracks first: they are what players actually hit.
+  const reports: Reports = await readReports(kv);
+  let reportsChanged = false;
+  const queued = oldestFirst(reports);
+  const inPool = queued.length ? await hasTracks(kv, queued) : new Set<number>();
+  const toCheck: number[] = [];
+  for (const id of queued) {
+    if (!inPool.has(id)) {
+      // Not in the pool (already removed, or an id the pool never had): nothing to fix.
+      delete reports[id];
+      reportsChanged = true;
+      continue;
+    }
+    if (toCheck.length < Math.min(cfg.reportChecksPerRun, calls)) toCheck.push(id);
+  }
+
+  const requests: Request[] = [
+    ...toCheck.map((id): Request => ({ request: "view_by_moduleid", id })),
+    ...(full ? [] : plan(cfg, state, calls - toCheck.length)),
+  ];
+
   const incoming: Track[] = [];
-  for (const req of plan(cfg, state, calls)) {
+  const removals: number[] = [];
+  for (const req of requests) {
     used++;
     report.calls++;
     const isList = req.request === "view_by_rating_comments" || req.request === "view_by_rating_reviews";
     const k = isList ? listKey(req.request, req.format ?? "", req.rating) : "";
     try {
-      const res = parseModules(await callApi(key, req, fetcher), cfg.formats, at);
+      const body = await callApi(key, req, fetcher);
+      if (req.request === "view_by_moduleid") {
+        report.checked++;
+        const res = parseById(body, cfg.formats, at);
+        if (res.kind === "found") {
+          // A format the pool doesn't keep any more counts as gone.
+          if (res.track) incoming.push({ ...res.track, checked: at });
+          else removals.push(req.id);
+          delete reports[req.id];
+        } else if (res.kind === "redirect") {
+          // Merged into another id: drop this one. The other comes in through random or a list.
+          removals.push(req.id);
+          delete reports[req.id];
+        } else {
+          const r = reports[req.id];
+          r.strikes = (r.strikes ?? 0) + 1;
+          if (r.strikes >= MAX_STRIKES) {
+            removals.push(req.id);
+            delete reports[req.id];
+          }
+        }
+        reportsChanged = true;
+        continue;
+      }
+      const res = parseModules(body, cfg.formats, at);
       incoming.push(...res.tracks);
       report.skipped += res.skipped;
       if (isList) {
@@ -195,6 +256,7 @@ export async function fill(env: Env, cfg: Config, now: Date = new Date(), fetche
         const fails = (cur.fails ?? 0) + 1;
         state.lists[k] = { ...cur, fails, done: fails >= MAX_LIST_FAILS };
       }
+      // A reported track stays queued after a network or HTTP error: that says nothing about the track.
       // One bad answer shouldn't cost the rest of the run, but a rate limit or a
       // refused key would fail every call, so those stop it.
       if (e instanceof ApiError && e.status !== undefined && STOP_STATUSES.has(e.status)) {
@@ -208,8 +270,12 @@ export async function fill(env: Env, cfg: Config, now: Date = new Date(), fetche
   }
 
   try {
-    report.added = await addTracks(kv, incoming, cfg.poolMax, at);
-    report.poolTotal = meta.total + report.added;
+    const res = await applyChanges(kv, { upserts: incoming, removals }, cfg.poolMax, at);
+    report.added = res.added;
+    report.updated = res.updated;
+    report.removed = res.removed;
+    report.poolTotal = meta.total + res.added - res.removed;
+    if (reportsChanged) await kv.put(REPORTS_KEY, JSON.stringify(reports));
   } finally {
     await finish();
   }

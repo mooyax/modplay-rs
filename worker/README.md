@@ -25,9 +25,11 @@ Other settings:
 |---|---|---|
 | `POOL_MAX` | 20,000 | Most tracks in the pool. Once reached, the Worker stops calling the API (about 10 MB of KV; the free tier has 1 GB). Raise it and redeploy to grow the pool. |
 | `FORMATS` | `MOD,XM,S3M,IT` | Formats kept. Tracks in other formats are dropped. |
+| `REPORT_CHECKS_PER_RUN` | 2 | Reported tracks checked per cron run (taken out of `CALLS_PER_RUN`). |
+| `REPORT_QUEUE_MAX` | 500 | Most ids waiting to be checked. New reports are dropped while it is full. |
 | `LIST_RATINGS` | `10,9,8,7` | Ratings asked for with the rating lists (the API's required `query`). Highest first: every format's 10 list before any 9 list. |
 
-Each run asks for one page of a rating-ordered list (`view_by_rating_comments` / `view_by_rating_reviews`, per format and rating) and uses the rest on `random`. Lists move on to the next format and page every run and are dropped after their last page (after that, only `random`).
+Each run checks reported tracks (up to `REPORT_CHECKS_PER_RUN`, if any), asks for one page of a rating-ordered list (`view_by_rating_comments` / `view_by_rating_reviews`, per format and rating) and uses the rest on `random`. Lists move on to the next format and page every run and are dropped after their last page (after that, only `random`). A track that is already in the pool and comes again from a list or `random` is overwritten with the fresher information.
 
 A failed call doesn't stop the rest of the run. A list that fails 3 times in a row is dropped, so it can't waste a call every run. Only HTTP 401, 403 and 429 (key refused, access limited) stop the run.
 
@@ -60,6 +62,26 @@ Genres and per-format counts in the pool, for a filter screen: `{"genres": [{"id
 
 Pool size and when it last grew: `{"total", "updated", "formats"}`.
 
+### `POST /v1/report`
+
+The app tells the Worker that a track looked wrong when it downloaded it. It sends the id only, never values: anyone can call this route, so accepting values would let anyone rewrite the pool.
+
+```json
+{"id": 126239, "reason": "missing"}
+```
+
+`reason` is `missing` (download failed), `hash` (MD5 differs from `hash`), `format` (format or channels differ) or `other`. The answer is always 202 with `{"status": "queued" | "already" | "full" | "busy"}`; the app needs to do nothing either way.
+
+Reported ids wait in a queue (KV `reports`, at most `REPORT_QUEUE_MAX`). From the next cron run on, oldest first, the Worker asks the Mod Archive with `view_by_moduleid`:
+
+- found: the track is overwritten with fresh information, rating and genre included (`checked` holds the time)
+- merged into another id (`redirect`): taken out of the pool
+- the API answers with an error twice: taken out of the pool
+- a network or HTTP error: stays queued for the next run
+- an id the pool doesn't have: dropped without calling the API
+
+At most `REPORT_CHECKS_PER_RUN` checks a run, taken out of the 4 `CALLS_PER_RUN` (the monthly total doesn't change). A full pool keeps checking reports. A report for an id already queued writes nothing, so many players reporting one track cost one KV write.
+
 ### `POST /admin/run` (optional)
 
 Only when the secret `ADMIN_TOKEN` is set. Runs the cron job once now and returns its report (counted against the budget as usual).
@@ -77,8 +99,8 @@ cd worker
 npm install
 npx wrangler login
 
-# 1. Create the KV namespace and put the id it prints in wrangler.toml (REPLACE_WITH_KV_NAMESPACE_ID)
-npx wrangler kv namespace create POOL
+# 1. Already done: the KV namespace "featherplay-pool" exists and its id is in wrangler.toml.
+#    For a new account: npx wrangler kv namespace create featherplay-pool, then put the id in wrangler.toml
 
 # 2. Store the API key as a secret (paste it when asked; it isn't shown or written to a file)
 npx wrangler secret put MODARCHIVE_KEY

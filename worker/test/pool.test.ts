@@ -25,7 +25,7 @@ describe("addTracks", () => {
     expect(third).toHaveLength(250);
   });
 
-  it("skips tracks it already has, including repeats in one batch", async () => {
+  it("adds only tracks it doesn't have yet (repeats in one batch count once)", async () => {
     const kv = new MemoryKV();
     await addTracks(kv.asKV(), [track(1), track(2)], 20000, NOW);
     expect(await addTracks(kv.asKV(), [track(2), track(3), track(3)], 20000, NOW)).toBe(1);

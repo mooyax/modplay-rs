@@ -15,6 +15,8 @@ export interface Env {
   POOL_MAX?: string;
   FORMATS?: string;
   LIST_RATINGS?: string;
+  REPORT_CHECKS_PER_RUN?: string;
+  REPORT_QUEUE_MAX?: string;
 }
 
 export interface Config {
@@ -30,6 +32,10 @@ export interface Config {
   formats: string[];
   /** Ratings asked for with the rating lists (their required query), highest first. */
   listRatings: number[];
+  /** Reported tracks checked with view_by_moduleid per run. Taken out of callsPerRun, not added to it. */
+  reportChecksPerRun: number;
+  /** Most reported ids waiting to be checked. Reports beyond this are dropped until there is room. */
+  reportQueueMax: number;
 }
 
 export const DEFAULTS: Config = {
@@ -48,6 +54,11 @@ export const DEFAULTS: Config = {
   // The rating lists need query=<rating>. Well-rated tracks are what random alone
   // rarely finds (most tracks have no votes), so only the top of the scale is listed.
   listRatings: [10, 9, 8, 7],
+  // Up to 2 of each run's 4 calls go to reported tracks (48 a day). They come out of the
+  // same calls, so the monthly total doesn't change.
+  reportChecksPerRun: 2,
+  // 500 waiting ids is about 10 days of checks at 48 a day.
+  reportQueueMax: 500,
 };
 
 function num(v: string | undefined, fallback: number, min: number): number {
@@ -74,5 +85,7 @@ export function loadConfig(env: Env): Config {
     poolMax: num(env.POOL_MAX, DEFAULTS.poolMax, 1),
     formats: formats.length > 0 ? formats : DEFAULTS.formats,
     listRatings: ratings.length > 0 ? [...new Set(ratings)] : DEFAULTS.listRatings,
+    reportChecksPerRun: num(env.REPORT_CHECKS_PER_RUN, DEFAULTS.reportChecksPerRun, 0),
+    reportQueueMax: num(env.REPORT_QUEUE_MAX, DEFAULTS.reportQueueMax, 0),
   };
 }
