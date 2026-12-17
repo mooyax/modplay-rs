@@ -591,7 +591,7 @@ The built-in "Dot plane" visual is made this way, over a night sky, with `"blend
 
 ### `bump`: the picture in relief, lit by a moving light (AVS's bump)
 
-Treats the brightness of the picture as heights and lights it from a light that moves over it: each pixel's slope turns it towards the light or away from it, so bright shapes stand out like relief, with a shine where they face the light. The light also brightens the flat parts near it, as a soft spot. A small shader works this out on the picture's own surface every frame. On a device that cannot run the shader the picture is drawn as it is.
+Treats the brightness of the picture as heights and lights it from a light that moves over it: each pixel's slope turns it towards the light or away from it, so bright shapes stand out like relief, with a shine where they face the light. The light also brightens the flat parts near it, as a soft spot. A small shader works this out every frame, on the screen's GPU. On a device that cannot run the shader the picture is drawn as it is.
 
 | Field | Contents |
 |---|---|
@@ -605,12 +605,12 @@ Treats the brightness of the picture as heights and lights it from a light that 
 | `layers` | the picture. Smooth pictures (soft edges, a `feedback` with `blur`) make the best relief |
 
 ```json
-{ "type": "bump", "depth": "5 + bassAtt*8", "ambient": 0.25, "shine": 0.7,
+{ "type": "bump", "depth": "4 + pow(beat, 2)*10", "ambient": 0.25, "shine": 0.7,
   "layers": [ { "type": "feedback", "blur": 2, "keep": 0.9,
                 "layers": [ { "type": "waveform", "source": "channels", "shape": "circle", "width": 5 } ] } ] }
 ```
 
-The built-in "Bump" visual is made this way, with a dark gradient over the picture so the light shows on the background too.
+The built-in "Bump" visual is made this way, with a dark gradient over the picture so the light shows on the background too. Its relief swells with each drum note (a `drums` group by `kind`) and, in songs without drums, with the beat. Sums of many channels, such as `bassAtt`, grow with the number of channels and can stay high for seconds in a song with long bass notes, so the beat and note hits follow the music more closely.
 
 ## Limits
 
