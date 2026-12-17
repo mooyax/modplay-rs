@@ -27,6 +27,7 @@ featheraudio                 the playback engines (MOD / IT / S3M / XM), a separ
 | [`web/`](web/) | The browser version of the GUI player ([below](#browser-version-web)) |
 | [`app/`](app/) | Featherplay, the smartphone app ([below](#featherplay-smartphone-app)) |
 | [`mobile/`](mobile/) | `ahmod`, a static library with the same C function names as libopenmpt, and `tracker/`, an example Expo module that uses it ([details](mobile/README.md)) |
+| [`worker/`](worker/) | A Cloudflare Worker that keeps a pool of The Mod Archive track information for Featherplay's random play ([details](worker/README.md)) |
 | [`examples/`](examples/), [`tools/`](tools/) | Tools that check the engines against libopenmpt and the original C pt2-clone, and a benchmark |
 | [`.github/workflows/`](.github/workflows/) | CI: the app's build and self-test on an emulator and a simulator, with `app/core`'s tests (`app.yml`), the browser version on GitHub Pages (`web.yml`), the visualizer prototype (`viz.yml`) and the store screenshots (`shots.yml`, run by hand) |
 

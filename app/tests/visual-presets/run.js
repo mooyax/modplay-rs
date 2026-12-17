@@ -725,8 +725,9 @@ for (const id of ["swirl", "neon-ring", "scope", "kaleido", "superscope", "track
   console.log("ok dotPlane");
 }
 
-// ---- bump: the picture through a lighting shader on its own surface; without the shader (a
-// device that cannot make it) the picture as it is
+// ---- bump: the picture through a lighting shader drawn straight onto the view (scaled from the
+// picture's pixels, so the screen's GPU works it out, not the CPU on a surface in memory); without
+// the shader (a device that cannot make it) the picture as it is
 {
   bad({ featherplayVisual: 1, name: "x", layers: [{ type: "feedback", layers: [{ type: "bump", layers: [{ type: "clear" }] }] }] }, "a bump layer cannot be inside");
   bad({ featherplayVisual: 1, name: "x", layers: [{ type: "bump", layers: [{ type: "ripple", layers: [{ type: "clear" }] }] }] }, "cannot be inside");
@@ -740,12 +741,15 @@ for (const id of ["swirl", "neon-ring", "scope", "kaleido", "superscope", "track
     return { slog, lg };
   };
   const lit = run();
-  const shaded = lit.slog.find((l) => l[1] === "drawRect" && l[3].shader && l[3].shader.runtime);
-  assert.ok(shaded, "the shader is drawn on a surface");
+  assert.ok(!lit.slog.some((l) => l[3] && l[3].shader && l[3].shader.runtime), "no shader on a surface");
+  const shaded = lit.lg.find((l) => l[1] === "drawRect" && l[3].shader && l[3].shader.runtime);
+  assert.ok(shaded, "the shader is drawn on the view");
+  // the 100 x 50 picture's pixels, scaled to the 200 x 100 view
+  assert.deepStrictEqual(lit.lg.map((l) => l[1]), ["save", "scale", "drawRect", "restore"]);
+  assert.deepStrictEqual([lit.lg[1][2], lit.lg[1][3], shaded[2]], [2, 2, { x: 0, y: 0, w: 100, h: 50 }]);
   // light at 25 px across, 25 down, 25 high (half the short side), depth capped at 50, ambient at 1, reach 100 px
   assert.deepStrictEqual(shaded[3].shader.uniforms, [25, 25, 25, 50, 1, 0.4, 100]);
   assert.strictEqual(shaded[3].shader.children[0].fm, 0, "the picture is read pixel by pixel");
-  assert.deepStrictEqual(lit.lg.map((l) => l[1]), ["drawImageRect"]);
   fake.setRuntimeEffects(false);
   const plain = run();
   fake.setRuntimeEffects(true);

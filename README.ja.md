@@ -27,6 +27,7 @@ featheraudio                 再生エンジン（MOD・IT・S3M・XM）。別�
 | [`web/`](web/) | GUI プレイヤーのブラウザ版（[後述](#ブラウザ版web)） |
 | [`app/`](app/) | スマホアプリ Featherplay（[後述](#featherplayスマートフォンアプリ)） |
 | [`mobile/`](mobile/) | libopenmpt と同じ C の関数名を持つ静的ライブラリ `ahmod` と、それを使う Expo モジュールの例 `tracker/`（[説明](mobile/README.ja.md)） |
+| [`worker/`](worker/) | Featherplay のランダム再生用に The Mod Archive の曲の情報をためる Cloudflare Worker（[説明](worker/README.ja.md)） |
 | [`examples/`](examples/)、[`tools/`](tools/) | libopenmpt や元の C 版 pt2-clone とエンジンを比べる道具、ベンチマーク |
 | [`.github/workflows/`](.github/workflows/) | CI：アプリのビルドとエミュレータ・シミュレータでの自己テスト、`app/core` のテスト（`app.yml`）、ブラウザ版の GitHub Pages 公開（`web.yml`）、ビジュアルの試作（`viz.yml`）、ストア用スクリーンショット（`shots.yml`、手動実行） |
 
