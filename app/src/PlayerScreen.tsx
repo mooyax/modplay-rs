@@ -9,9 +9,9 @@
 //   overview a coloured mark per note (colour = instrument), every channel at once
 // Channels the song never plays are left out (setting). Tapping a channel opens a sheet:
 // mute, solo, show it here.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, AppState, Modal, Platform, PanResponder, Pressable, ScrollView, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
-import Svg, { Line, Polyline } from "react-native-svg";
+import Svg, { Defs, Line, LinearGradient, Polyline, Rect, Stop } from "react-native-svg";
 import * as Modplay from "./modplay";
 import { AP, INSTRUMENT_COLORS, MONO, frame } from "./theme";
 import { BevelEdge, Chip, Icon, IconButton, OverPicture, Panel, Text, useApp } from "./ui";
@@ -130,7 +130,15 @@ export default function PlayerScreen(p: Props) {
 
   const [status, setStatus] = useState<Modplay.Status | null>(null);
   const [rows, setRows] = useState<{ first: number; cells: string[][] }>({ first: 0, cells: [] });
-  const [vu, setVu] = useState<number[]>([]);
+  const [vu, setVuState] = useState<number[]>([]);
+  // each channel's peak: the loudest of late, falling slowly (a line above its meter)
+  const peaks = useRef<number[]>([]);
+  const setVu = (v: number[]) => {
+    const pk = peaks.current;
+    v.forEach((x, ch) => (pk[ch] = Math.max(x, (pk[ch] ?? 0) - 0.025)));
+    pk.length = v.length;
+    setVuState(v);
+  };
   // waveforms of the channels shown (detail view only)
   const [scopes, setScopes] = useState<Record<number, number[]>>({});
   const [muted, setMuted] = useState<boolean[]>([]);
@@ -307,7 +315,18 @@ export default function PlayerScreen(p: Props) {
           const inWin = view === "overview" || (i >= start && i < start + cols);
           return (
             <Pressable key={ch} accessibilityLabel={`${t("channel")} ${ch + 1}`} onPress={() => setSheet(ch)} style={{ flex: 1, justifyContent: "flex-end" }}>
-              <View style={{ height: 3 + (vu[ch] ?? 0) * 26, borderRadius: 1, backgroundColor: muted[ch] ? theme.faint : inWin ? theme.acc : theme.dim, opacity: inWin ? 1 : 0.55 }} />
+              {muted[ch] ? (
+                <View style={{ height: 3 + (vu[ch] ?? 0) * 26, borderRadius: 1, backgroundColor: theme.faint }} />
+              ) : (
+                <View style={{ flex: 1, justifyContent: "flex-end", opacity: inWin ? 1 : 0.55 }}>
+                  {(peaks.current[ch] ?? 0) > (vu[ch] ?? 0) + 0.04 && (
+                    <View style={{ position: "absolute", left: 0, right: 0, bottom: 2 + peaks.current[ch] * 26, height: 2, backgroundColor: meterColor(inWin ? theme.acc : theme.dim, peaks.current[ch]) }} />
+                  )}
+                  <View style={{ height: 3 + (vu[ch] ?? 0) * 26, borderRadius: 1, overflow: "hidden", justifyContent: "flex-end" }}>
+                    <MeterFill color={inWin ? theme.acc : theme.dim} />
+                  </View>
+                </View>
+              )}
             </Pressable>
           );
         })}
@@ -745,3 +764,33 @@ export default function PlayerScreen(p: Props) {
   );
 }
 
+// The meters: the theme's colour at the bottom, warming towards red near the top (the colour at a
+// height is the same for every channel, so a loud channel's meter reaches into the red).
+const METER_H = 29;
+const METER_HOT = "#FF5A3C";
+// (where the warming starts, from the bottom: 0..1)
+const METER_WARM = 0.35;
+
+/** one meter's full-height fill, cut to the level by its box (drawn once per colour) */
+const MeterFill = memo(function MeterFill({ color }: { color: string }) {
+  return (
+    <Svg width="100%" height={METER_H} style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
+      <Defs>
+        <LinearGradient id="m" x1="0" y1="1" x2="0" y2="0">
+          <Stop offset="0" stopColor={color} />
+          <Stop offset={METER_WARM} stopColor={color} />
+          <Stop offset="1" stopColor={METER_HOT} />
+        </LinearGradient>
+      </Defs>
+      <Rect x="0" y="0" width="100%" height={METER_H} fill="url(#m)" />
+    </Svg>
+  );
+});
+
+/** the meter's colour at a level (0..1), for its peak line */
+function meterColor(color: string, level: number): string {
+  const t = Math.min(1, Math.max(0, ((3 + level * 26) / METER_H - METER_WARM) / (1 - METER_WARM)));
+  const rgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const a = rgb(color.length === 7 ? color : "#888888"), b = rgb(METER_HOT);
+  return "#" + a.map((x, i) => Math.round(x + (b[i] - x) * t).toString(16).padStart(2, "0")).join("");
+}
