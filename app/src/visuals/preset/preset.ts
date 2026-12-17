@@ -1802,7 +1802,6 @@ function bumpLayer(r: Reader, o: Json, path: string, size: VisualSize, depth: nu
   const pic = pictureOf(r, o, path, size, depth, "bump");
   // (compiled when the preset is loaded; null where the device cannot)
   const effect = Skia.RuntimeEffect.Make(BUMP_SKSL);
-  const lit = effect ? Skia.Surface.Make(pic.sw, pic.sh) : null;
   const plain = Skia.Paint();
   const shade = Skia.Paint();
   const clamp01 = (v: number) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0));
@@ -1811,7 +1810,7 @@ function bumpLayer(r: Reader, o: Json, path: string, size: VisualSize, depth: nu
       const img = pic.draw(f, s);
       if (!img) return;
       const src = Skia.XYWHRect(0, 0, pic.sw, pic.sh), view = Skia.XYWHRect(0, 0, ctx.w, ctx.h);
-      if (!effect || !lit) {
+      if (!effect) {
         c.drawImageRect(img, src, view, plain);
         return;
       }
@@ -1826,10 +1825,13 @@ function bumpLayer(r: Reader, o: Json, path: string, size: VisualSize, depth: nu
         Math.max(1, fin(reach(s), 0.6) * long),
       ];
       shade.setShader(effect.makeShaderWithChildren(uniforms, [img.makeShaderOptions(TileMode.Clamp, TileMode.Clamp, FilterMode.Nearest, MipmapMode.None)]));
-      const g = lit.getCanvas();
-      g.drawRect(src, shade);
-      lit.flush();
-      c.drawImageRect(lit.makeImageSnapshot(), src, view, plain);
+      // The shader is drawn straight onto the view, scaled from the picture's pixels, so the
+      // screen's GPU works it out. (Drawn into an offscreen surface of its own, which is in memory,
+      // the CPU worked out every pixel, every frame: far too slow with a 30-channel song.)
+      c.save();
+      c.scale(ctx.w / pic.sw, ctx.h / pic.sh);
+      c.drawRect(src, shade);
+      c.restore();
     },
   };
 }
