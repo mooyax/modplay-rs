@@ -7,20 +7,33 @@
   },
   "author": "Featherplay",
   "license": "CC0-1.0",
+  "groups": {
+    "drums": {
+      "kind": "drums"
+    }
+  },
+  "vars": {
+    "kick": {
+      "set": "drumsHit > 0 ? 1 : kick*0.86"
+    },
+    "pulse": {
+      "set": "max(kick, pow(beat, 2)*0.6)"
+    }
+  },
   "layers": [
     {
       "type": "bump",
       "x": "0.5 + cos(time*0.6)*0.35",
       "y": "0.5 + sin(time*0.83)*0.3",
-      "depth": "5 + bassAtt*8",
+      "depth": "4 + pulse*14",
       "ambient": 0.25,
       "shine": 0.7,
       "resolution": 400,
       "layers": [
         {
           "type": "feedback",
-          "zoom": "1.012 + energy*0.02",
-          "rotate": "0.004 + bassAtt*0.006",
+          "zoom": "1.008 + pulse*0.012",
+          "rotate": "0.003 + pow(bar, 3)*0.012",
           "keep": 0.9,
           "fade": 0.03,
           "blur": 2,
@@ -30,10 +43,10 @@
               "type": "waveform",
               "source": "channels",
               "shape": "circle",
-              "radius": "0.12 + i/channels*0.22",
-              "amp": "0.05 + vu*0.12",
-              "width": 5,
-              "alpha": "0.4 + vu*0.6",
+              "radius": "0.1 + i/channels*0.26",
+              "amp": "0.03 + vu*0.15",
+              "width": "1.5 + vu*4",
+              "alpha": "0.2 + vu*0.8",
               "hue": "time*0.04 + i/channels*0.4"
             },
             {
@@ -42,7 +55,7 @@
               "sides": 6,
               "x": "0.5 + cos(time*0.4 + i*1.2566)*0.3",
               "y": "0.5 + sin(time*0.4 + i*1.2566)*0.3",
-              "radius": "0.04 + pow(beat, 2)*0.03",
+              "radius": "0.035 + pulse*0.05",
               "angle": "time*0.5 + i",
               "alpha": 0.8,
               "hue": "time*0.04 + i/n*0.5 + 0.5"
