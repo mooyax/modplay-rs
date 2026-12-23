@@ -6,7 +6,17 @@
 #
 #   powershell -ExecutionPolicy Bypass -File D:\develop\modplay-rs\app\build-native.ps1
 #
+#   -PrebuiltStd   the ordinary build: Rust's own prebuilt std
+#
 # Needs rustup / cargo only (no Xcode, no Android NDK): the app build links the libraries.
+#
+# The Rust standard library is built from source too (rust-src, added below), with
+# panic=immediate-abort: a panic stops the app right away, without the message and the
+# backtrace. The code for those is about half of the player's native code in the app; the
+# player itself and its output stay the same. Both are unstable options, which
+# RUSTC_BOOTSTRAP=1 allows on the stable toolchain (Rust 1.92 or newer). If a new Rust version
+# breaks them, or to see a panic's message, use -PrebuiltStd.
+param([switch]$PrebuiltStd)
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $crate = Join-Path $here 'core'
@@ -29,10 +39,24 @@ rustup target add @($android.Keys + $ios.Keys)
 if ($LASTEXITCODE -ne 0) { throw 'rustup target add failed' }
 
 $env:IPHONEOS_DEPLOYMENT_TARGET = '15.1'
-foreach ($t in @($android.Keys + $ios.Keys)) {
-  Write-Host "== cargo $t"
-  cargo rustc --release --lib --crate-type staticlib --manifest-path (Join-Path $crate 'Cargo.toml') --target $t
-  if ($LASTEXITCODE -ne 0) { throw "cargo build failed for $t" }
+$std = @()
+$before = $env:RUSTC_BOOTSTRAP, $env:RUSTFLAGS
+if (-not $PrebuiltStd) {
+  rustup component add rust-src
+  if ($LASTEXITCODE -ne 0) { throw 'rustup component add rust-src failed' }
+  $env:RUSTC_BOOTSTRAP = '1'
+  $env:RUSTFLAGS = '-Zunstable-options -Cpanic=immediate-abort'
+  $std = @('-Zbuild-std=std,panic_abort')
+}
+try {
+  foreach ($t in @($android.Keys + $ios.Keys)) {
+    Write-Host "== cargo $t"
+    cargo rustc --release --lib --crate-type staticlib @std --manifest-path (Join-Path $crate 'Cargo.toml') --target $t
+    if ($LASTEXITCODE -ne 0) { throw "cargo build failed for $t" }
+  }
+} finally {
+  # (only for this build, not for other cargo commands in the same PowerShell window)
+  $env:RUSTC_BOOTSTRAP, $env:RUSTFLAGS = $before
 }
 
 $h = Join-Path $crate 'include\modplay_core.h'
