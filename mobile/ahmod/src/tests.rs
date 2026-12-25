@@ -259,6 +259,91 @@ fn cut_off_files_are_refused_or_play_safely() {
     }
 }
 
+/// An engine that panics as soon as it has to play (an index out of bounds, the likeliest bug)
+struct PanicPlayer(Vec<f32>);
+
+impl Player for PanicPlayer {
+    fn render(&mut self, _: &mut [i16]) {
+        unreachable!()
+    }
+    fn render_f32(&mut self, out: &mut [f32]) {
+        out.fill(1.0);
+        out[0] = self.0[out.len()];
+    }
+    fn is_protracker(&self) -> bool {
+        false
+    }
+    fn status(&self) -> modplay::player::Status {
+        Default::default()
+    }
+    fn play_from(&mut self, _: i32) {}
+    fn stop(&mut self) {}
+    fn set_muted(&mut self, _: usize, _: bool) {}
+    fn is_muted(&self, _: usize) -> bool {
+        false
+    }
+    // not used by the C API
+    fn timing_text(&self) -> String {
+        unreachable!()
+    }
+    fn format_name(&self) -> &str {
+        unreachable!()
+    }
+    fn title(&self) -> String {
+        unreachable!()
+    }
+    fn num_channels(&self) -> usize {
+        unreachable!()
+    }
+    fn num_orders(&self) -> i32 {
+        unreachable!()
+    }
+    fn num_samples(&self) -> i32 {
+        unreachable!()
+    }
+    fn sample_info(&self, _: i32) -> modplay::player::SampleInfo {
+        unreachable!()
+    }
+    fn file_size(&self) -> usize {
+        unreachable!()
+    }
+    fn has_volume_column(&self) -> bool {
+        unreachable!()
+    }
+    fn num_rows(&self, _: i32) -> i32 {
+        unreachable!()
+    }
+    fn order_pattern(&self, _: i32) -> Option<i32> {
+        unreachable!()
+    }
+    fn cell(&self, _: i32, _: i32, _: usize, _: modplay::player::CellView) -> modplay::player::Cell {
+        unreachable!()
+    }
+    fn vu(&self, _: usize) -> modplay::player::VuState {
+        unreachable!()
+    }
+    fn scope(&self, _: usize) -> Option<modplay::player::ScopeData> {
+        unreachable!()
+    }
+}
+
+#[test]
+fn a_panic_in_an_engine_gives_silence() {
+    // the game must go on when a song hits a bug in an engine. This needs a build in which
+    // panics unwind: in one that aborts instead, the test program itself stops here.
+    let m = open(LOOP_IT);
+    unsafe { (*m).player = Some(Box::new(PanicPlayer(Vec::new()))) };
+    assert_eq!(peak(&read(m, RATE, 1024)), 0.0, "not silent");
+    assert!(unsafe { &*m }.broken);
+    // from then on nothing is played, and other songs are not affected
+    let mut f = [0f32; 64];
+    assert_eq!(unsafe { openmpt_module_read_interleaved_float_stereo(m, RATE, 32, f.as_mut_ptr()) }, 0);
+    unsafe { openmpt_module_destroy(m) };
+    let m = open(LOOP_XM);
+    assert!((0..10).any(|_| peak(&read(m, RATE, 4800)) > 0.01), "the next song is silent");
+    unsafe { openmpt_module_destroy(m) };
+}
+
 #[test]
 fn null_and_empty_arguments_are_safe() {
     let mut f = vec![0f32; 64];
