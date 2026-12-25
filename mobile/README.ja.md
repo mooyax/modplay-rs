@@ -20,7 +20,7 @@ rustup と cargo だけあれば動きます。静的ライブラリを作るだ
 powershell -ExecutionPolicy Bypass -File mobile\build-mobile.ps1
 ```
 
-IT・S3M・XM だけを鳴らすアプリなら、MOD 用の ProTracker エンジンを外して約 50 KB 小さくできます（MOD ファイルは読めなくなります）。
+IT・S3M・XM だけを鳴らすアプリなら、MOD 用の ProTracker エンジンを外して約 40 KB 小さくできます（MOD ファイルは読めなくなります）。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File mobile\build-mobile.ps1 -NoMod
@@ -31,14 +31,31 @@ powershell -ExecutionPolicy Bypass -File mobile\build-mobile.ps1 -NoMod
 - `tracker\android\libs\{arm64-v8a,armeabi-v7a,x86_64,x86}\libahmod.a`
 - `tracker\ios\AHMod.xcframework`（端末用 arm64 と、Apple Silicon Mac のシミュレータ用 arm64）
 
-Rust の `cargo build --target ...` が使える環境なら、macOS や Linux でも同じ手順（各ターゲットで `cargo build --release` して `.a` を置く）で作れます。
+このスクリプトは Rust の標準ライブラリもソースから作り直します。バックトレースのコードを外し、パニックのメッセージを短くするので、アプリに入る ahmod は約半分の大きさになります。音、速さ、C の関数は変わりません。壊れた曲への守りも残ります。エンジンがパニックしても ahmod が受け止めて無音にするので、ゲームは動き続けます。安定版の Rust（1.92 以上）で、まだ正式ではないオプションを使っています。ふつうのビルドにするには `-PrebuiltStd` を付けます。
 
-C API のテスト（IT・XM の読み込み、ループ、読み出し関数、壊れたデータ）は PC で動きます。`-NoMod` のビルドでは MOD のエンジンが外れるので、両方で流してください:
+Rust の `cargo build --target ...` が使える環境なら、macOS や Linux でも作れます。`mobile/ahmod` で、ターゲットごとに次を実行して `.a` を置いてください（ただの `cargo build --release --target <ターゲット>` なら、ふつうのビルドになります）。
+
+```sh
+rustup component add rust-src
+PT2_NO_OPENMPT=1 IPHONEOS_DEPLOYMENT_TARGET=15.1 RUSTC_BOOTSTRAP=1 \
+  RUSTFLAGS="-Zfmt-debug=none -Zlocation-detail=none" \
+  cargo build --release --target <ターゲット> -Zbuild-std=std,panic_unwind -Zbuild-std-features=panic-unwind
+```
+
+C API のテスト（IT・XM の読み込み、ループ、読み出し関数、壊れたデータ、エンジンのパニック）は PC で動きます。`-NoMod` のビルドでは MOD のエンジンが外れるので、両方で流してください:
 
 ```sh
 cd mobile/ahmod
 cargo test
 cargo test --no-default-features
+```
+
+小さくした標準ライブラリでも試すには、次のようにします（Linux の例。ほかの環境では自分のターゲット名に変えてください）。
+
+```sh
+RUSTC_BOOTSTRAP=1 RUSTFLAGS="-Zfmt-debug=none -Zlocation-detail=none" \
+  cargo test --release --target x86_64-unknown-linux-gnu \
+  -Zbuild-std=std,panic_unwind,test -Zbuild-std-features=panic-unwind
 ```
 
 ## 2. アプリに入れる
@@ -59,4 +76,4 @@ modplay-rs は libopenmpt よりずっと機能が少なく、そのぶん小さ
 
 - 再生位置は全曲一致し、音量比は 0.96〜1.02 でした。
 - CPU 時間は libopenmpt の 0.19〜0.55 倍でした（libopenmpt の既定の補間はずっと多くの計算をしているので、同じ条件の比較ではありません）。
-- ライブラリの大きさは約 0.5 MB で、全形式入りの libopenmpt は約 1.56 MB です。
+- アプリに入る大きさは、Android（arm64）で約 0.21 MB、iOS で約 0.27 MB です（推定。`-PrebuiltStd` では 0.45〜0.48 MB）。全形式入りの libopenmpt は約 1.56 MB です。
