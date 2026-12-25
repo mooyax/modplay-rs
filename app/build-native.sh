@@ -7,8 +7,16 @@
 #
 #   app/build-native.sh                       both platforms
 #   MP_TARGETS=android app/build-native.sh    (or ios): one platform only
+#   MP_PREBUILT_STD=1 app/build-native.sh     the ordinary build: Rust's own prebuilt std
 #
 # Needs rustup / cargo only (no Xcode, no Android NDK): the app build links the libraries.
+#
+# The Rust standard library is built from source too (rust-src, added below), with
+# panic=immediate-abort: a panic stops the app right away, without the message and the
+# backtrace. The code for those is about half of the player's native code in the app; the
+# player itself and its output stay the same. Both are unstable options, which
+# RUSTC_BOOTSTRAP=1 allows on the stable toolchain (Rust 1.92 or newer). If a new Rust version
+# breaks them, or to see a panic's message, use MP_PREBUILT_STD=1.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 crate="$here/core"
@@ -23,9 +31,16 @@ targets=""
 for p in $android $ios; do targets="$targets ${p%%:*}"; done
 rustup target add $targets
 export IPHONEOS_DEPLOYMENT_TARGET=15.1
+std=""
+if [ "${MP_PREBUILT_STD:-0}" != 1 ]; then
+  rustup component add rust-src
+  export RUSTC_BOOTSTRAP=1
+  export RUSTFLAGS="-Zunstable-options -Cpanic=immediate-abort"
+  std="-Zbuild-std=std,panic_abort"
+fi
 for t in $targets; do
   echo "== cargo $t"
-  cargo rustc --release --lib --crate-type staticlib --manifest-path "$crate/Cargo.toml" --target "$t"
+  cargo rustc --release --lib --crate-type staticlib $std --manifest-path "$crate/Cargo.toml" --target "$t"
 done
 cp "$crate/include/modplay_core.h" "$mod/ios/modplay_core.h"
 cp "$crate/include/modplay_core.h" "$mod/android/src/main/cpp/modplay_core.h"

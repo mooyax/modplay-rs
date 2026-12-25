@@ -56,7 +56,7 @@ C/C++ のライブラリには依存しません（比較ツールだけ、任�
 - `app/tests/visual-presets/`：ビジュアルプリセットのテスト（`app/` で `node tests/visual-presets/run.js`）
 - `app/tests/modplay-module/`：モジュールのJavaScript側のテスト（`app/` で `node tests/modplay-module/run.js`）
 
-ビルドは、まず `app/build-native.ps1`（または `app/build-native.sh`）で Rust のコアを iOS・Android 向けの静的ライブラリにして `app/modules/modplay` に置き、次に `app/eas-build.ps1` で EAS でアプリをビルドします。最初の手順に必要なのは rustup と cargo だけで、リンクはアプリのビルドで行います。JavaScript 側の変更は、`app/eas-update.ps1` でインストール済みのビルドに OTA アップデートとして届けられます。
+ビルドは、まず `app/build-native.ps1`（または `app/build-native.sh`）で Rust のコアを iOS・Android 向けの静的ライブラリにして `app/modules/modplay` に置き、次に `app/eas-build.ps1` で EAS でアプリをビルドします。最初の手順に必要なのは rustup と cargo だけで、リンクはアプリのビルドで行います。この手順では Rust の標準ライブラリもソースからビルドし、panic のメッセージを省きます。アプリに入るコアの大きさは約半分になります。`-PrebuiltStd`（または `MP_PREBUILT_STD=1`）を付けると普通のビルドになります。JavaScript 側の変更は、`app/eas-update.ps1` でインストール済みのビルドに OTA アップデートとして届けられます。
 
 プレイヤー本体に手を入れずに広げられます。
 
